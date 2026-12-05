@@ -1,0 +1,15 @@
+[package]
+name = "labelstudio"
+description = "Etiketten gestalten und direkt drucken"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+labelstudio-kern = { path = "../kern" }
+slint = "1.19"
+serde_json = "1"
+rfd = "0.18.0"
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1.34"

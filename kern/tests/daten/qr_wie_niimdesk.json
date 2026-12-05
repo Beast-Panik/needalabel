@@ -1,0 +1,156 @@
+[
+ {
+  "typ": "text",
+  "felder": {
+   "text": "Zeile 1\nZeile 2 mit Ümläut"
+  },
+  "erwartet": "Zeile 1\nZeile 2 mit Ümläut"
+ },
+ {
+  "typ": "url",
+  "felder": {
+   "url": "example.org/etikett?nr=42"
+  },
+  "erwartet": "https://example.org/etikett?nr=42"
+ },
+ {
+  "typ": "url",
+  "felder": {
+   "url": "https://example.org"
+  },
+  "erwartet": "https://example.org"
+ },
+ {
+  "typ": "vcard",
+  "felder": {
+   "vorname": "Erika",
+   "nachname": "Mustermann",
+   "firma": "Muster; GmbH, Berlin",
+   "position": "Leitung",
+   "telefon": "+49 (30) 123-456",
+   "mobil": "0170 1234567",
+   "email": "erika@example.org",
+   "webseite": "example.org",
+   "strasse": "Hauptstr. 1",
+   "plz": "10115",
+   "ort": "Berlin",
+   "bundesland": "",
+   "land": "Deutschland",
+   "notiz": "Zeile 1\nZeile 2"
+  },
+  "erwartet": "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Mustermann;Erika;;;\r\nFN:Erika Mustermann\r\nORG:Muster\\; GmbH\\, Berlin\r\nTITLE:Leitung\r\nTEL;TYPE=WORK,VOICE:+4930123456\r\nTEL;TYPE=CELL:01701234567\r\nEMAIL;TYPE=INTERNET:erika@example.org\r\nURL:https://example.org\r\nADR;TYPE=WORK:;;Hauptstr. 1;Berlin;;10115;Deutschland\r\nNOTE:Zeile 1\\nZeile 2\r\nEND:VCARD"
+ },
+ {
+  "typ": "vcard",
+  "felder": {
+   "firma": "Nur Firma"
+  },
+  "erwartet": "BEGIN:VCARD\r\nVERSION:3.0\r\nN:;;;;\r\nFN:Nur Firma\r\nORG:Nur Firma\r\nEND:VCARD"
+ },
+ {
+  "typ": "mecard",
+  "felder": {
+   "vorname": "Max",
+   "nachname": "Muster",
+   "telefon": "+49 30 1234567",
+   "email": "max@example.org",
+   "webseite": "",
+   "adresse": "Weg 2: Haus 3, 12345 Ort",
+   "notiz": "a;b"
+  },
+  "erwartet": "MECARD:N:Muster,Max;TEL:+49301234567;EMAIL:max@example.org;ADR:Weg 2\\: Haus 3\\, 12345 Ort;NOTE:a\\;b;;"
+ },
+ {
+  "typ": "wlan",
+  "felder": {
+   "ssid": "Gast;Netz",
+   "passwort": "geheim:123",
+   "sicherheit": "WPA",
+   "versteckt": "1"
+  },
+  "erwartet": "WIFI:T:WPA;S:Gast\\;Netz;P:geheim\\:123;H:true;;"
+ },
+ {
+  "typ": "wlan",
+  "felder": {
+   "ssid": "Offen",
+   "passwort": "egal",
+   "sicherheit": "nopass",
+   "versteckt": "0"
+  },
+  "erwartet": "WIFI:T:nopass;S:Offen;;"
+ },
+ {
+  "typ": "email",
+  "felder": {
+   "an": "info@example.org",
+   "betreff": "Frage zu Bestellung #12",
+   "text": "Hallo,\nwie geht's? Grüße"
+  },
+  "erwartet": "mailto:info@example.org?subject=Frage%20zu%20Bestellung%20%2312&body=Hallo%2C%0Awie%20geht%27s%3F%20Gr%C3%BC%C3%9Fe"
+ },
+ {
+  "typ": "telefon",
+  "felder": {
+   "nummer": "+49 30 / 1234-567"
+  },
+  "erwartet": "tel:+49301234567"
+ },
+ {
+  "typ": "sms",
+  "felder": {
+   "nummer": "0170 123 45 67",
+   "nachricht": "Bin gleich da!"
+  },
+  "erwartet": "SMSTO:01701234567:Bin gleich da!"
+ },
+ {
+  "typ": "whatsapp",
+  "felder": {
+   "nummer": "0049 170 1234567",
+   "nachricht": "Hallo Welt & mehr"
+  },
+  "erwartet": "https://wa.me/491701234567?text=Hallo%20Welt%20%26%20mehr"
+ },
+ {
+  "typ": "standort",
+  "felder": {
+   "breite": "52,520008",
+   "laenge": "13.4049540"
+  },
+  "erwartet": "geo:52.520008,13.404954"
+ },
+ {
+  "typ": "termin",
+  "felder": {
+   "titel": "Feier; mit Freunden",
+   "beginn": "2026-12-24T18:30",
+   "ende": "2026-12-24T23:00",
+   "ort": "Berlin, Mitte",
+   "beschreibung": "Bitte\nmitbringen"
+  },
+  "erwartet": "BEGIN:VEVENT\r\nSUMMARY:Feier\\; mit Freunden\r\nDTSTART:20261224T183000\r\nDTEND:20261224T230000\r\nLOCATION:Berlin\\, Mitte\r\nDESCRIPTION:Bitte\\nmitbringen\r\nEND:VEVENT"
+ },
+ {
+  "typ": "girocode",
+  "felder": {
+   "empfaenger": "Erika Mustermann",
+   "iban": "DE89 3704 0044 0532 0130 00",
+   "bic": "cobadeffxxx",
+   "betrag": "1.234,50",
+   "zweck": "Rechnung 42"
+  },
+  "erwartet": "BCD\n002\n1\nSCT\nCOBADEFFXXX\nErika Mustermann\nDE89370400440532013000\nEUR1234.50\n\n\nRechnung 42"
+ },
+ {
+  "typ": "girocode",
+  "felder": {
+   "empfaenger": "Ohne Betrag",
+   "iban": "DE89370400440532013000",
+   "bic": "",
+   "betrag": "",
+   "zweck": ""
+  },
+  "erwartet": "BCD\n002\n1\nSCT\n\nOhne Betrag\nDE89370400440532013000"
+ }
+]

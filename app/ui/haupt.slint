@@ -1,0 +1,2795 @@
+// Hauptfenster von Labelstudio: Ribbon, Arbeitsfläche mit Etikett, Eigenschaften, Statuszeile.
+
+import { Button, LineEdit, TextEdit, CheckBox, ComboBox, Slider, SpinBox, ProgressIndicator,
+         Palette, ScrollView, AboutSlint } from "std-widgets.slint";
+import { RibbonReiter, GrosserKnopf, KleinerKnopf, RibbonGruppe, RibbonTrenner } from "ribbon.slint";
+
+// Ein Feld der QR-Eingabemaske (Rust baut die Liste je nach Inhaltstyp)
+export struct QrFeld {
+    beschriftung: string,
+    // 0 Zeile, 1 mehrzeilig, 2 Passwort, 3 Auswahl, 4 Haken, 5 Zeitpunkt
+    art: int,
+    wert: string,
+    platzhalter: string,
+    auswahl: [string],
+    auswahl-index: int,
+}
+
+// Eine Zeile der Objektliste (Rust liefert sie von vorn nach hinten; `index` ist die Stelle im Etikett)
+export struct ObjektEintrag {
+    index: int,
+    name: string,
+    ausgeblendet: bool,
+    gesperrt: bool,
+}
+
+// Eine Zeile der eingelesenen Tabelle im Seriendruck
+export struct Datenzeile {
+    gewaehlt: bool,
+    waehlbar: bool,
+    zeile: string,
+    // wie Zustandspunkt: 2 in Ordnung, 3 Warnung, 4 Fehler, 0 übersprungen
+    stufe: int,
+    status: string,
+    werte: string,
+    anzahl: string,
+    meldung: string,
+}
+
+// Beschriftetes Eingabefeld (Eigenschaften rechts)
+component Feld inherits HorizontalLayout {
+    in property <string> beschriftung;
+    in property <string> einheit;
+    in-out property <string> wert;
+    callback geaendert();
+    spacing: 6px;
+    Text {
+        text: root.beschriftung;
+        width: 76px;
+        vertical-alignment: center;
+        color: Palette.foreground;
+    }
+    LineEdit {
+        text <=> root.wert;
+        horizontal-stretch: 1;
+        edited(t) => { root.geaendert(); }
+    }
+    Text {
+        text: root.einheit;
+        width: 26px;
+        vertical-alignment: center;
+        color: Palette.foreground.transparentize(0.4);
+    }
+}
+
+// Kompaktes Feld für das Ribbon
+component RibbonFeld inherits HorizontalLayout {
+    in property <string> beschriftung;
+    in property <string> einheit;
+    in property <length> feldbreite: 64px;
+    in property <string> platzhalter;
+    in-out property <string> wert;
+    callback geaendert();
+    callback bestaetigt();
+    spacing: 4px;
+    Text {
+        text: root.beschriftung;
+        min-width: 44px;
+        vertical-alignment: center;
+        font-size: 12px;
+        color: Palette.foreground;
+    }
+    LineEdit {
+        text <=> root.wert;
+        width: root.feldbreite;
+        placeholder-text: root.platzhalter;
+        edited(t) => { root.geaendert(); }
+        accepted(t) => { root.bestaetigt(); }
+    }
+    if root.einheit != "": Text {
+        text: root.einheit;
+        vertical-alignment: center;
+        font-size: 12px;
+        color: Palette.foreground.transparentize(0.4);
+    }
+}
+
+// Anfasser zum Ändern der Größe; meldet die Zeigerposition im Koordinatensystem des Etiketts
+component Griff inherits Rectangle {
+    in property <MouseCursor> zeiger;
+    callback start(length, length);
+    // dritter Wert: Umschalttaste gedrückt → Seitenverhältnis frei
+    callback ziehen(length, length, bool);
+    callback ende();
+    property <bool> umschalt;
+    width: 14px;
+    height: 14px;
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: 8px;
+        height: 8px;
+        border-radius: 1.5px;
+        background: white;
+        border-width: 1.5px;
+        border-color: Palette.accent-background;
+    }
+    TouchArea {
+        mouse-cursor: root.zeiger;
+        pointer-event(e) => {
+            root.umschalt = e.modifiers.shift;
+            if (e.button == PointerEventButton.left) {
+                if (e.kind == PointerEventKind.down) {
+                    root.start(root.x + self.mouse-x, root.y + self.mouse-y);
+                } else if (e.kind == PointerEventKind.up) {
+                    root.ende();
+                }
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.ziehen(root.x + self.mouse-x, root.y + self.mouse-y, root.umschalt);
+            }
+        }
+    }
+}
+
+// Farbiger Punkt für den Verbindungszustand (Stufen wie im Druckerdienst)
+component Zustandspunkt inherits Rectangle {
+    in property <int> stufe;
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    background: stufe == 2 ? #2ea043
+        : stufe == 3 ? #d29922
+        : stufe == 4 ? #d1242f
+        : stufe == 1 ? #3b82f6 : #8c8c8c;
+    border-width: 1px;
+    border-color: self.background.darker(0.25);
+}
+
+// Kleine Überschrift über einem Feld im Ribbon
+component RibbonBeschriftung inherits Text {
+    font-size: 12px;
+    color: Palette.foreground;
+}
+
+// Zustand des gewählten Druckers (in den Reitern „Drucker“ und „Drucken“)
+component ZustandGruppe inherits RibbonGruppe {
+    in property <int> verbindung-stufe;
+    in property <bool> verbindung-aktiv;
+    in property <int> anschluss-art;
+    in property <string> drucker-daten;
+    in property <string> verbindung-text;
+    in property <bool> rolle-merken-zeigen;
+    in property <string> rolle-merken-text;
+    callback rolle-merken();
+    titel: "Zustand";
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        width: 268px;
+        HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Zustandspunkt { stufe: root.verbindung-stufe; }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.verbindung-stufe == 2 ? (root.verbindung-aktiv && root.anschluss-art == 0 ? "Verbunden, druckbereit" : "Druckbereit")
+                    : root.verbindung-stufe == 3 ? "Verbunden, nicht druckbereit"
+                    : root.verbindung-stufe == 4 ? (root.anschluss-art == 0 ? "Keine Verbindung" : "Nicht druckbereit")
+                    : root.verbindung-stufe == 1 ? "Verbindung wird aufgebaut …"
+                    : "Nicht verbunden";
+                font-size: 12px;
+                font-weight: 600;
+                color: Palette.foreground;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.drucker-daten != "" ? root.drucker-daten
+                : root.verbindung-stufe != 0 ? root.verbindung-text
+                : root.anschluss-art == 0 ? "Zum Drucken wird kurz verbunden. „Verbinden“ hält die Verbindung."
+                : "Wird nicht überwacht; Drucken geht trotzdem.";
+            font-size: 12px;
+            wrap: word-wrap;
+            overflow: elide;
+            height: root.rolle-merken-zeigen ? 17px : 46px;
+            color: Palette.foreground.transparentize(0.15);
+        }
+        // Rolle ohne bekannte Maße (oder Etikett weicht ab): Format als Rollengröße merken
+        if root.rolle-merken-zeigen: HorizontalLayout {
+            spacing: 4px;
+            Text {
+                text: root.rolle-merken-text;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+                color: #d29922;
+            }
+            KleinerKnopf {
+                symbol: @image-url("symbole/speichern.svg");
+                text: "Größe merken";
+                geklickt => { root.rolle-merken(); }
+            }
+        }
+    }
+}
+
+export component Hauptfenster inherits Window {
+    title: root.fenster-titel;
+    icon: @image-url("../symbol/labelstudio.png");
+    preferred-width: 1280px;
+    preferred-height: 860px;
+    min-width: 960px;
+    min-height: 620px;
+    background: Palette.background;
+
+    // ---------- Vorschau und Auswahl (setzt Rust) ----------
+    in property <image> vorschau;
+    in property <float> bild-breite-mm: 100;
+    in property <float> bild-hoehe-mm: 150;
+    in property <float> etikett-breite-mm: 100;
+    // Nicht bedruckbarer Rand je Seite (schmaler Druckkopf, z. B. NIIMBOT B1), quer: oben und unten
+    in property <float> rand-mm: 0;
+    in property <bool> rand-quer;
+    // Bandetiketten: unbedruckter Vorschub an beiden Enden (entlang des Vorschubs)
+    in property <float> rand-vorschub-mm: 0;
+    in property <float> etikett-hoehe-mm: 150;
+    in property <bool> hat-auswahl;
+    // ---------- Magnetisches Raster (Linien als SVG-Pfad in mm, setzt Rust) ----------
+    in-out property <bool> raster-an;
+    in-out property <int> raster-index: 1;
+    in property <float> raster-mm: 1;
+    in property <string> raster-fein;
+    in property <string> raster-grob;
+    callback raster-geaendert();
+    // ---------- Ansicht: Zoomstufen relativ zum eingepassten Etikett ----------
+    in-out property <int> ansicht-index: 4;
+    property <[float]> ansicht-stufen: [0.25, 0.33, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+    // ---------- Überstand des gewählten Bildes (setzt Rust) ----------
+    in property <bool> ueberstand-zeigen;
+    in property <image> ueberstand-bild;
+    in property <float> auswahl-x;
+    in property <float> auswahl-y;
+    in property <float> auswahl-b;
+    in property <float> auswahl-h;
+    in property <string> auswahl-art;
+    in property <[ObjektEintrag]> objekte;
+    in property <int> auswahl-index: -1;
+    in property <bool> auswahl-gesperrt;
+    in property <bool> auswahl-ausgeblendet;
+    // Objekt, dessen Name gerade in der Liste bearbeitet wird (Index im Etikett, sonst -1)
+    in-out property <int> umbenennen-index: -1;
+    // Umsortieren in der Liste: gezogene Zeile und Zielzeile (Zeilen der Liste, nicht Indizes)
+    property <int> zieh-zeile: -1;
+    property <int> zieh-ziel: -1;
+
+    // ---------- Eigenschaften des gewählten Objekts ----------
+    in-out property <string> feld-x;
+    in-out property <string> feld-y;
+    in-out property <string> feld-b;
+    in-out property <string> feld-h;
+    in-out property <string> feld-staerke;
+    in-out property <string> feld-groesse;
+    in-out property <string> feld-text;
+    in-out property <bool> feld-fett;
+    in-out property <int> feld-ausrichtung;
+    in-out property <float> feld-grau;
+    in-out property <int> feld-code-art;
+    in-out property <bool> feld-klartext;
+    in-out property <int> feld-fehler;
+    // Maße, Modulbreite, Ruhezone und Warnungen zu Barcode bzw. QR-Code (setzt Rust)
+    in property <string> feld-hinweis;
+    // Text im festen Feld
+    in-out property <bool> feld-kasten;
+    in-out property <int> feld-anpassen;
+    in-out property <string> feld-min;
+    // Bild
+    in-out property <int> feld-darstellung;
+    in-out property <bool> feld-seitenverhaeltnis: true;
+    in property <string> bild-quelle;
+    // Drehung des gewählten Objekts, z. B. „90°“ (leer bei Rahmen und Flächen)
+    in property <string> feld-drehung;
+    // PDF: Seitenzahl (0 = kein PDF), gewählte Seite ab 1; Originalgröße bekannt → Maßstab
+    in property <int> bild-pdf-seiten;
+    in-out property <int> feld-seite: 1;
+    in property <bool> bild-original-bekannt;
+    in-out property <string> feld-massstab;
+    callback massstab-geaendert();
+    // Hauptwert des gewählten Objekts kommt schon aus der Tabelle
+    in property <bool> feld-aus-tabelle;
+    // Lage beim Gestalten: 0 wie gedruckt, 1 um 90° gedreht (im Uhrzeigersinn gedruckt), 2 (gegen)
+    in property <int> lage;
+    // Die Zeichenfläche zeigt das Etikett quer (breiter als hoch); bei quadratischen Etiketten
+    // zählt die Lage. Danach richten sich die Knöpfe Hoch-/Querformat.
+    property <bool> quer-gezeigt: abs(root.etikett-breite-mm - root.etikett-hoehe-mm) < 0.01
+        ? root.lage != 0 : root.etikett-breite-mm > root.etikett-hoehe-mm;
+    in property <string> format-text: "Etikett 100 × 150 mm";
+    // Zwischenablage für Objekte gefüllt
+    in property <bool> ablage-voll;
+    // QR-Inhaltstypen und Eingabemaske des gewählten Typs
+    in property <[string]> qr-typen;
+    in-out property <int> qr-typ-index;
+    in property <[QrFeld]> qr-felder;
+    in property <string> qr-typ-hinweis;
+    // Typ schreibt die Fehlerkorrektur vor (GiroCode: M)
+    in property <bool> qr-fk-fest;
+
+    // ---------- Etikettformat und Vorlagen ----------
+    in-out property <string> format-b;
+    in-out property <string> format-h;
+    in-out property <string> format-luecke;
+    in property <[string]> vorlagen;
+    in-out property <int> vorlage-index: 0;
+    // gewählter Eintrag ist eine eigene Vorlage (löschbar)
+    in property <bool> vorlage-eigen;
+    in property <string> vorlage-titel;
+    in-out property <string> vorlage-name;
+
+    // ---------- Drucken ----------
+    in-out property <int> anzahl: 1;
+    in-out property <int> dichte: 8;
+    in-out property <string> versatz;
+    in property <string> status: "Bereit";
+    in property <float> fortschritt: -1;
+    in property <bool> druckt;
+
+    // ---------- Drucker ----------
+    in property <[string]> drucker-liste: ["Phomemo D530 Pro", "NIIMBOT B1"];
+    in-out property <int> drucker-index: 0;
+    // Kurzzeile neben der Druckerwahl (Rolle, Akku …; ohne Verbindung Auflösung und Druckbreite)
+    in property <string> drucker-kurz;
+    // Zwei Zeilen Druckerdaten für die Reiter „Drucken“ und „Einstellungen“ (leer ohne gehaltene Verbindung)
+    in property <string> drucker-daten;
+    // Rolle erkannt, aber ihre Maße unbekannt oder anders als das Etikett
+    in property <bool> rolle-merken-zeigen;
+    in property <string> rolle-merken-text;
+    in property <int> dichte-max: 15;
+    // Wählbare Etikettenarten des Druckers (leer: keine Wahl) und die gewählte
+    // (NIIMBOT: mit Lücke, schwarze Marke, transparent; Clabel S1: mit Lücke, schwarze Marke)
+    in property <[string]> etikettenarten;
+    // Clabel S1: Abschaltzeit im Drucker (5, 10, 15, 30 min; -1 unbekannt), wird per Bluetooth gesetzt
+    in property <bool> auto-aus-zeigen;
+    in-out property <int> auto-aus: -1;
+    callback auto-aus-gewaehlt(int);
+    in-out property <int> etikettenart: 0;
+    // Bandetiketten (Brother P-touch): Rand je Ende, 0 = letztes Etikett ausgeben / 1 = Kettendruck, Schnittmarken
+    in property <bool> ist-band;
+    in-out property <string> band-rand;
+    in-out property <int> band-ende: 0;
+    in-out property <bool> band-schnittmarken: true;
+
+    // ---------- Verbindung ----------
+    // Anschlussarten des gewählten Druckers (D530: Bluetooth (SPP), USB über CUPS, USB direkt, Netzwerk)
+    in property <[string]> anschluss-arten: ["Bluetooth (SPP)", "USB über CUPS", "USB direkt", "Netzwerk (TCP)"];
+    in-out property <int> anschluss-art: 0;
+    in-out property <string> bt-mac;
+    in property <[string]> cups-liste;
+    in-out property <int> cups-index;
+    in property <[string]> usb-liste;
+    in-out property <int> usb-index;
+    in-out property <string> netz-adresse;
+    in-out property <string> netz-port;
+    in-out property <bool> beim-start-verbinden;
+    // 0 getrennt, 1 läuft, 2 bereit, 3 Warnung, 4 Fehler
+    in property <int> verbindung-stufe: 0;
+    in property <string> verbindung-text: "nicht verbunden";
+    in property <string> verbindung-ziel;
+    // Verbindung gehalten bzw. überwacht → Knopf zeigt „Trennen“
+    in property <bool> verbindung-aktiv;
+
+    // ---------- Datei ----------
+    // Dateiname im Fenstertitel, „•“ bei ungespeicherten Änderungen (setzt Rust)
+    in property <string> fenster-titel: "Labelstudio";
+
+    // Seriendruck
+    in property <bool> hat-spalten;
+    in property <string> spalten-info: "Noch keine Datenfelder. Text, Code oder Bild wählen und „Aus Tabelle“ klicken.";
+    in property <bool> serie-geladen;
+    in property <string> serie-datei;
+    // geladene Tabelle oder zuletzt erstellte Vorlage (für „Im Tabellenprogramm“)
+    in property <string> tabellen-datei;
+    in property <string> serie-info;
+    in property <[Datenzeile]> datenzeilen;
+    in property <int> datenzeile-aktiv: -1;
+    in property <int> serie-druckbar;
+    in property <int> serie-gewaehlt;
+    in property <int> serie-etiketten;
+    in property <bool> serie-laeuft;
+    in-out property <int> test-anzahl: 1;
+
+    callback neu();
+    callback oeffnen();
+    callback speichern();
+    callback speichern-unter();
+    // Rückfrage bei ungespeicherten Änderungen: Aktion („neu“, „oeffnen“, „beenden“) nach „Verwerfen“
+    callback verwerfen(string);
+    in-out property <string> verwerfen-aktion;
+    public function verwerfen-fragen(aktion: string) {
+        root.verwerfen-aktion = aktion;
+        verwerfen-frage.show();
+    }
+    callback text-einfuegen();
+    callback rahmen-einfuegen();
+    callback flaeche-einfuegen();
+    callback barcode-einfuegen();
+    callback qr-einfuegen();
+    callback qr-typ-gewaehlt(int);
+    // Index, Wert, roh (Texteingabe) oder Auswahlindex
+    callback qr-feld-geaendert(int, string, bool);
+    callback loeschen();
+    callback nach-vorn();
+    callback nach-hinten();
+    callback objekt-waehlen(int);
+    callback klick(float, float);
+    callback ziehen(float, float);
+    callback eigenschaft-geaendert();
+    callback vorlage-gewaehlt(int);
+    callback vorlage-anwenden();
+    callback vorlage-speichern();
+    callback vorlage-loeschen();
+    callback format-uebernehmen();
+    callback druck-einstellungen-geaendert();
+    callback drucker-gewaehlt();
+    callback rolle-merken();
+    callback objekt-loeschen(int);
+    // Objektliste: „ausblenden“ oder „sperren“ umschalten, umbenennen, an eine Stelle verschieben
+    callback objekt-umschalten(int, string);
+    callback objekt-umbenennen(int, string);
+    callback objekt-verschieben(int, int);
+    callback drucken();
+    callback testetikett-drucken();
+    callback anschluss-geaendert();
+    callback verbinden-umschalten();
+    callback listen-aktualisieren();
+    callback status-abfragen();
+    callback bild-einfuegen();
+    callback bild-waehlen();
+    callback als-spalte();
+    callback qr-aus-tabelle();
+    callback text-feld-umschalten();
+    callback reiter-gewechselt();
+    callback vorlage-erstellen();
+    callback tabelle-oeffnen();
+    callback tabelle-neu-laden();
+    callback tabelle-bearbeiten();
+    callback serie-auswahl(int);
+    callback datenzeile-umschalten(int, bool);
+    callback datenzeile-zeigen(int);
+    callback serie-testdruck();
+    callback serie-drucken();
+    callback serie-abbrechen();
+    // Kontextmenü und Bearbeiten: Aktion als Kennwort (siehe main.rs)
+    callback menue(string);
+    callback rechtsklick(float, float);
+    callback griff-start(int, float, float);
+    callback griff-ziehen(float, float, bool);
+    callback griff-ende();
+    callback schieben(float, float);
+
+    in-out property <int> reiter: 0;
+    changed reiter => { root.reiter-gewechselt(); }
+
+    // Selbstprüfung: Rechtsklick an der Stelle (mm) nachstellen
+    public function menue-zeigen(x-mm: float, y-mm: float) {
+        root.rechtsklick(x-mm, y-mm);
+        root.menue-x = arbeitsflaeche.ex + x-mm * arbeitsflaeche.je-mm;
+        root.menue-y = arbeitsflaeche.ey + y-mm * arbeitsflaeche.je-mm;
+        menue-zeitgeber.running = true;
+    }
+    // Rechtsklick in der Objektliste: dasselbe Menü wie auf der Fläche, an der Stelle des Zeigers
+    // (Fensterkoordinaten)
+    function listen-menue(x: length, y: length) {
+        root.menue-x = x - kontext.absolute-position.x;
+        root.menue-y = y - kontext.absolute-position.y;
+        menue-zeitgeber.running = true;
+    }
+    // Selbstprüfung: Rechtsklick auf eine Zeile der Objektliste nachstellen
+    public function listen-menue-zeigen(zeile: int) {
+        if (zeile >= 0 && zeile < root.objekte.length) {
+            root.objekt-waehlen(root.objekte[zeile].index);
+            root.listen-menue(objektliste.absolute-position.x + 120px, objektliste.absolute-position.y + zeile * 28px + 14px);
+        }
+    }
+    // Stelle für das Kontextmenü; geöffnet wird kurz nach dem Rechtsklick, damit die neue
+    // Auswahl schon gezeichnet ist
+    property <length> menue-x;
+    property <length> menue-y;
+    menue-zeitgeber := Timer {
+        interval: 30ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            kontext.show({ x: root.menue-x, y: root.menue-y });
+        }
+    }
+
+    // Rückfrage vor dem Seriendruck
+    public function serie-fragen() {
+        serie-frage.show();
+    }
+
+    // Rückfrage vor dem Löschen einer eigenen Vorlage öffnen
+    public function loeschen-fragen() {
+        loeschen-frage.show();
+    }
+
+    VerticalLayout {
+        // ================= Ribbon =================
+        Rectangle {
+            background: Palette.alternate-background;
+            VerticalLayout {
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 4px;
+                    spacing: 2px;
+                    Text {
+                        text: "Labelstudio";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Palette.accent-background;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { width: 18px; }
+                    RibbonReiter {
+                        text: "Start";
+                        gewaehlt: root.reiter == 0;
+                        geklickt => { root.reiter = 0; }
+                    }
+                    RibbonReiter {
+                        text: "Etikett";
+                        gewaehlt: root.reiter == 1;
+                        geklickt => { root.reiter = 1; }
+                    }
+                    RibbonReiter {
+                        text: "Drucken";
+                        gewaehlt: root.reiter == 2;
+                        geklickt => { root.reiter = 2; }
+                    }
+                    RibbonReiter {
+                        text: "Seriendruck";
+                        gewaehlt: root.reiter == 3;
+                        geklickt => { root.reiter = 3; }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    // Gewählter Drucker: bestimmt Auflösung, Formate und Verbindung, darum in jedem Reiter
+                    HorizontalLayout {
+                        spacing: 8px;
+                        padding-right: 12px;
+                        Text {
+                            text: root.drucker-kurz;
+                            font-size: 11px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            color: Palette.foreground.transparentize(0.2);
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Zustandspunkt { stufe: root.verbindung-stufe; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            ComboBox {
+                                width: 176px;
+                                height: 26px;
+                                model: root.drucker-liste;
+                                current-index <=> root.drucker-index;
+                                enabled: !root.druckt;
+                                selected(t) => { root.drucker-gewaehlt(); }
+                            }
+                        }
+                    }
+                    // Einstellungen des gewählten Druckers: rechts neben der Druckerwahl
+                    RibbonReiter {
+                        text: "Einstellungen";
+                        gewaehlt: root.reiter == 4;
+                        geklickt => { root.reiter = 4; }
+                    }
+                    Rectangle { width: 6px; }
+                    VerticalLayout {
+                        alignment: center;
+                        KleinerKnopf {
+                            symbol: @image-url("symbole/info.svg");
+                            text: "Info";
+                            geklickt => { info.show(); }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 98px;
+                    background: Palette.background;
+                    Rectangle {
+                        y: 0;
+                        height: 1px;
+                        background: Palette.border;
+                    }
+
+                    // ---- Reiter „Start“ ----
+                    if root.reiter == 0: HorizontalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        padding: 4px;
+                        spacing: 0px;
+                        RibbonGruppe {
+                            titel: "Datei";
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/neu.svg");
+                                text: "Neu";
+                                geklickt => { root.neu(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/oeffnen.svg");
+                                text: "Öffnen";
+                                geklickt => { root.oeffnen(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/speichern.svg");
+                                text: "Speichern";
+                                geklickt => { root.speichern(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/speichern_unter.svg");
+                                text: "Speichern\nunter …";
+                                geklickt => { root.speichern-unter(); }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Einfügen";
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/text.svg");
+                                text: "Text";
+                                geklickt => { root.text-einfuegen(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/rahmen.svg");
+                                text: "Rahmen";
+                                geklickt => { root.rahmen-einfuegen(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/flaeche.svg");
+                                text: "Graufläche";
+                                geklickt => { root.flaeche-einfuegen(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/barcode.svg");
+                                text: "Barcode";
+                                geklickt => { root.barcode-einfuegen(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/qrcode.svg");
+                                text: "QR-Code";
+                                geklickt => { root.qr-einfuegen(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/bild.svg");
+                                text: "Bild/PDF";
+                                geklickt => { root.bild-einfuegen(); }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Anordnen";
+                            VerticalLayout {
+                                spacing: 1px;
+                                alignment: start;
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/vorn.svg");
+                                    text: "Nach vorn";
+                                    aktiv: root.hat-auswahl;
+                                    geklickt => { root.nach-vorn(); }
+                                }
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/hinten.svg");
+                                    text: "Nach hinten";
+                                    aktiv: root.hat-auswahl;
+                                    geklickt => { root.nach-hinten(); }
+                                }
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/loeschen.svg");
+                                    text: "Löschen";
+                                    aktiv: root.hat-auswahl;
+                                    geklickt => { root.loeschen(); }
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 1px;
+                                alignment: start;
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/ganz_vorn.svg");
+                                    text: "Ganz nach vorn";
+                                    aktiv: root.hat-auswahl;
+                                    geklickt => { root.menue("ganz_vorn"); }
+                                }
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/ganz_hinten.svg");
+                                    text: "Ganz nach hinten";
+                                    aktiv: root.hat-auswahl;
+                                    geklickt => { root.menue("ganz_hinten"); }
+                                }
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/duplizieren.svg");
+                                    text: "Duplizieren";
+                                    aktiv: root.hat-auswahl;
+                                    geklickt => { root.menue("duplizieren"); }
+                                }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Auf dem Etikett";
+                            VerticalLayout {
+                                spacing: 1px;
+                                alignment: start;
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/mitte_horizontal.svg");
+                                    text: "Horizontal zentrieren";
+                                    aktiv: root.hat-auswahl;
+                                    geklickt => { root.menue("mitte_waagerecht"); }
+                                }
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/mitte_vertikal.svg");
+                                    text: "Vertikal zentrieren";
+                                    aktiv: root.hat-auswahl;
+                                    geklickt => { root.menue("mitte_senkrecht"); }
+                                }
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/mitte_beide.svg");
+                                    text: "Ganz zentrieren";
+                                    aktiv: root.hat-auswahl;
+                                    geklickt => { root.menue("mitte_beide"); }
+                                }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Ausgabe";
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/drucken.svg");
+                                text: "Drucken";
+                                aktiv: !root.druckt;
+                                geklickt => { root.drucken(); }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    // ---- Reiter „Etikett“ ----
+                    if root.reiter == 1: HorizontalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        padding: 4px;
+                        RibbonGruppe {
+                            titel: "Vorlagen und Formate";
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                ComboBox {
+                                    width: 230px;
+                                    model: root.vorlagen;
+                                    current-index <=> root.vorlage-index;
+                                    selected(t) => { root.vorlage-gewaehlt(self.current-index); }
+                                }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 2px;
+                                    KleinerKnopf {
+                                        symbol: @image-url("symbole/anwenden.svg");
+                                        text: root.vorlage-eigen ? "Laden" : "Format übernehmen";
+                                        geklickt => { root.vorlage-anwenden(); }
+                                    }
+                                    KleinerKnopf {
+                                        symbol: @image-url("symbole/loeschen.svg");
+                                        text: "Löschen";
+                                        aktiv: root.vorlage-eigen;
+                                        geklickt => { root.loeschen-fragen(); }
+                                    }
+                                }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Neue Vorlage";
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                RibbonBeschriftung { text: "Name"; }
+                                LineEdit {
+                                    width: 170px;
+                                    placeholder-text: "z. B. Versand 100 × 150";
+                                    text <=> root.vorlage-name;
+                                    accepted(t) => { root.vorlage-speichern(); }
+                                }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/vorlage_neu.svg");
+                                text: "Als Vorlage speichern";
+                                aktiv: root.vorlage-name != "";
+                                geklickt => { root.vorlage-speichern(); }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Lage beim Gestalten";
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/hochformat.svg");
+                                text: "Hochformat";
+                                gewaehlt: !root.quer-gezeigt;
+                                geklickt => { if root.quer-gezeigt { root.menue("umlegen"); } }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/querformat.svg");
+                                text: "Querformat";
+                                gewaehlt: root.quer-gezeigt;
+                                geklickt => { if !root.quer-gezeigt { root.menue("umlegen"); } }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 3px;
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/drehrichtung.svg");
+                                    text: "Druckrichtung tauschen";
+                                    aktiv: root.lage != 0;
+                                    geklickt => { root.menue("drehrichtung"); }
+                                }
+                                Text {
+                                    width: 170px;
+                                    text: root.lage == 0 ? "Gedruckt wird wie gestaltet."
+                                        : root.lage == 1 ? "Druck 90° gedreht: der linke Rand kommt zuerst aus dem Drucker."
+                                        : "Druck 90° gedreht: der rechte Rand kommt zuerst aus dem Drucker.";
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                    color: Palette.foreground.transparentize(0.3);
+                                }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Format";
+                            VerticalLayout {
+                                spacing: 4px;
+                                alignment: center;
+                                RibbonFeld {
+                                    beschriftung: "Breite";
+                                    einheit: "mm";
+                                    wert <=> root.format-b;
+                                }
+                                RibbonFeld {
+                                    beschriftung: "Höhe";
+                                    einheit: "mm";
+                                    wert <=> root.format-h;
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                alignment: center;
+                                RibbonFeld {
+                                    beschriftung: "Lücke";
+                                    einheit: "mm";
+                                    wert <=> root.format-luecke;
+                                }
+                                Button {
+                                    text: "Übernehmen";
+                                    clicked => { root.format-uebernehmen(); }
+                                }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    // ---- Reiter „Drucken“ ----
+                    if root.reiter == 2: HorizontalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        padding: 4px;
+                        RibbonGruppe {
+                            titel: "Drucken";
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/drucken.svg");
+                                text: "Drucken";
+                                aktiv: !root.druckt;
+                                geklickt => { root.drucken(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/testetikett.svg");
+                                text: "Testetikett";
+                                aktiv: !root.druckt;
+                                geklickt => { root.testetikett-drucken(); }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                RibbonBeschriftung { text: "Anzahl"; }
+                                SpinBox {
+                                    width: 92px;
+                                    minimum: 1;
+                                    maximum: 999;
+                                    value <=> root.anzahl;
+                                }
+                            }
+                        }
+                        RibbonTrenner { }
+                        ZustandGruppe {
+                            verbindung-stufe: root.verbindung-stufe;
+                            verbindung-aktiv: root.verbindung-aktiv;
+                            anschluss-art: root.anschluss-art;
+                            drucker-daten: root.drucker-daten;
+                            verbindung-text: root.verbindung-text;
+                            rolle-merken-zeigen: root.rolle-merken-zeigen;
+                            rolle-merken-text: root.rolle-merken-text;
+                            rolle-merken => { root.rolle-merken(); }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Einrichten";
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/einstellungen.svg");
+                                text: "Einstellungen";
+                                geklickt => { root.reiter = 4; }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    // ---- Reiter „Einstellungen“: Anschluss, Zustand und Einstellungen des gewählten Druckers ----
+                    if root.reiter == 4: HorizontalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        padding: 4px;
+                        RibbonGruppe {
+                            titel: "Verbindung";
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                ComboBox {
+                                    width: 190px;
+                                    model: root.anschluss-arten;
+                                    current-index <=> root.anschluss-art;
+                                    selected(t) => { root.anschluss-geaendert(); }
+                                }
+                                if root.anschluss-art == 0: RibbonFeld {
+                                    beschriftung: "Adresse";
+                                    feldbreite: 142px;
+                                    wert <=> root.bt-mac;
+                                    bestaetigt => { root.anschluss-geaendert(); }
+                                }
+                                if root.anschluss-art == 1: ComboBox {
+                                    width: 190px;
+                                    model: root.cups-liste;
+                                    current-index <=> root.cups-index;
+                                    selected(t) => { root.anschluss-geaendert(); }
+                                }
+                                if root.anschluss-art == 2: ComboBox {
+                                    width: 190px;
+                                    model: root.usb-liste;
+                                    current-index <=> root.usb-index;
+                                    selected(t) => { root.anschluss-geaendert(); }
+                                }
+                                if root.anschluss-art == 3: HorizontalLayout {
+                                    spacing: 3px;
+                                    LineEdit {
+                                        width: 124px;
+                                        placeholder-text: "IP oder Name";
+                                        text <=> root.netz-adresse;
+                                        accepted(t) => { root.anschluss-geaendert(); }
+                                    }
+                                    Text {
+                                        text: ":";
+                                        vertical-alignment: center;
+                                        color: Palette.foreground;
+                                    }
+                                    LineEdit {
+                                        width: 60px;
+                                        text <=> root.netz-port;
+                                        accepted(t) => { root.anschluss-geaendert(); }
+                                    }
+                                }
+                            }
+                            GrosserKnopf {
+                                symbol: root.verbindung-aktiv ? @image-url("symbole/trennen.svg") : @image-url("symbole/verbinden.svg");
+                                text: root.verbindung-aktiv ? "Trennen" : "Verbinden";
+                                aktiv: !root.druckt;
+                                geklickt => { root.verbinden-umschalten(); }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 1px;
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/aktualisieren.svg");
+                                    text: "Geräte suchen";
+                                    geklickt => { root.listen-aktualisieren(); }
+                                }
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/status.svg");
+                                    text: "Abfragen";
+                                    aktiv: !root.druckt;
+                                    geklickt => { root.status-abfragen(); }
+                                }
+                            }
+                        }
+                        RibbonTrenner { }
+                        ZustandGruppe {
+                            verbindung-stufe: root.verbindung-stufe;
+                            verbindung-aktiv: root.verbindung-aktiv;
+                            anschluss-art: root.anschluss-art;
+                            drucker-daten: root.drucker-daten;
+                            verbindung-text: root.verbindung-text;
+                            rolle-merken-zeigen: root.rolle-merken-zeigen;
+                            rolle-merken-text: root.rolle-merken-text;
+                            rolle-merken => { root.rolle-merken(); }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Druck und Gerät";
+                            VerticalLayout {
+                                spacing: 4px;
+                                alignment: center;
+                                // Bandetiketten: Rand (Abstand zwischen zwei Etiketten = zwei Ränder) und Schnittmarken
+                                if root.ist-band: RibbonFeld {
+                                    beschriftung: "Rand";
+                                    einheit: "mm";
+                                    wert <=> root.band-rand;
+                                    geaendert => { root.druck-einstellungen-geaendert(); }
+                                }
+                                if root.ist-band: CheckBox {
+                                    text: "Schnittmarken";
+                                    checked <=> root.band-schnittmarken;
+                                    toggled => { root.druck-einstellungen-geaendert(); }
+                                }
+                                if !root.ist-band: HorizontalLayout {
+                                    spacing: 4px;
+                                    Text {
+                                        text: "Dichte";
+                                        min-width: 44px;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        color: Palette.foreground;
+                                    }
+                                    SpinBox {
+                                        width: 92px;
+                                        minimum: 1;
+                                        maximum: root.dichte-max;
+                                        value <=> root.dichte;
+                                        edited(v) => { root.druck-einstellungen-geaendert(); }
+                                    }
+                                }
+                                if !root.ist-band: RibbonFeld {
+                                    beschriftung: "Versatz";
+                                    einheit: "mm";
+                                    wert <=> root.versatz;
+                                    geaendert => { root.druck-einstellungen-geaendert(); }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                // NIIMBOT, Clabel S1: wie der Drucker den Etikettanfang findet (Art der Rolle)
+                                if root.etikettenarten.length > 0: ComboBox {
+                                    width: 170px;
+                                    model: root.etikettenarten;
+                                    current-index <=> root.etikettenart;
+                                    selected(t) => { root.druck-einstellungen-geaendert(); }
+                                }
+                                // Bandetiketten: das letzte Etikett zum Abtrennen ausgeben (die davor hängen immer aneinander)
+                                if root.ist-band: ComboBox {
+                                    width: 190px;
+                                    model: ["Ende zum Abtrennen", "Kettendruck"];
+                                    current-index <=> root.band-ende;
+                                    selected(t) => { root.druck-einstellungen-geaendert(); }
+                                }
+                                CheckBox {
+                                    text: root.etikettenarten.length > 0 || root.ist-band ? "Beim Start verbinden" : "Beim Start\nverbinden";
+                                    checked <=> root.beim-start-verbinden;
+                                    toggled => { root.druck-einstellungen-geaendert(); }
+                                }
+                            }
+                            // Clabel S1: Abschaltzeit, steht im Drucker (Labelstudio verbindet dafür kurz per Bluetooth)
+                            if root.auto-aus-zeigen: VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                Text {
+                                    text: "Auto-Aus";
+                                    font-size: 12px;
+                                    color: Palette.foreground;
+                                }
+                                ComboBox {
+                                    width: 100px;
+                                    model: ["5 min", "10 min", "15 min", "30 min"];
+                                    current-index <=> root.auto-aus;
+                                    selected(t) => { root.auto-aus-gewaehlt(self.current-index); }
+                                }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    // ---- Reiter „Seriendruck“ ----
+                    if root.reiter == 3: HorizontalLayout {
+                        width: parent.width;
+                        height: parent.height;
+                        padding: 4px;
+                        RibbonGruppe {
+                            titel: "Vorlage";
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/tabelle_neu.svg");
+                                text: "Excel-Vorlage\nerstellen";
+                                aktiv: root.hat-spalten;
+                                geklickt => { root.vorlage-erstellen(); }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Text {
+                                    width: 210px;
+                                    height: 58px;
+                                    text: root.spalten-info;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    overflow: elide;
+                                    color: Palette.foreground.transparentize(0.15);
+                                }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Daten";
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/tabelle_oeffnen.svg");
+                                text: "Tabelle\nöffnen";
+                                geklickt => { root.tabelle-oeffnen(); }
+                            }
+                            VerticalLayout {
+                                spacing: 1px;
+                                alignment: start;
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/aktualisieren.svg");
+                                    text: "Neu einlesen";
+                                    aktiv: root.serie-geladen && !root.druckt;
+                                    geklickt => { root.tabelle-neu-laden(); }
+                                }
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/bearbeiten.svg");
+                                    text: "Im Tabellenprogramm";
+                                    aktiv: root.tabellen-datei != "";
+                                    geklickt => { root.tabelle-bearbeiten(); }
+                                }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Auswahl";
+                            VerticalLayout {
+                                spacing: 1px;
+                                alignment: start;
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/auswahl.svg");
+                                    text: "Alle druckbaren";
+                                    aktiv: root.serie-geladen;
+                                    geklickt => { root.serie-auswahl(1); }
+                                }
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/auswahl.svg");
+                                    text: "Nur ohne Warnung";
+                                    aktiv: root.serie-geladen;
+                                    geklickt => { root.serie-auswahl(2); }
+                                }
+                                KleinerKnopf {
+                                    symbol: @image-url("symbole/loeschen.svg");
+                                    text: "Keine";
+                                    aktiv: root.serie-geladen;
+                                    geklickt => { root.serie-auswahl(0); }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Text {
+                                    width: 230px;
+                                    height: 58px;
+                                    text: root.serie-geladen ? root.serie-info : "Noch keine Tabelle geladen.";
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    overflow: elide;
+                                    color: Palette.foreground.transparentize(0.15);
+                                }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Probe";
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                RibbonBeschriftung { text: "Etiketten"; }
+                                SpinBox {
+                                    width: 80px;
+                                    minimum: 1;
+                                    maximum: 3;
+                                    value <=> root.test-anzahl;
+                                }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/testetikett.svg");
+                                text: "Testdruck";
+                                aktiv: root.serie-gewaehlt > 0 && !root.druckt;
+                                geklickt => { root.serie-testdruck(); }
+                            }
+                        }
+                        RibbonTrenner { }
+                        RibbonGruppe {
+                            titel: "Seriendruck";
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/serie_drucken.svg");
+                                text: "Auswahl\ndrucken";
+                                aktiv: root.serie-gewaehlt > 0 && !root.druckt;
+                                geklickt => { root.serie-fragen(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/abbrechen.svg");
+                                text: "Abbrechen";
+                                aktiv: root.serie-laeuft;
+                                geklickt => { root.serie-abbrechen(); }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                }
+                Rectangle {
+                    height: 1px;
+                    background: Palette.border;
+                }
+            }
+        }
+
+        // ================= Mitte =================
+        HorizontalLayout {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                // ---- Raster ----
+                Rectangle {
+                    height: 40px;
+                    background: Palette.background;
+                    // eigene Lage, damit der Hinweistext (hängt von der Flächengröße ab) die
+                    // Breite der Spalte nicht mitbestimmt
+                    HorizontalLayout {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 12px;
+                        CheckBox {
+                            horizontal-stretch: 0;
+                            text: "Magnetisches Raster";
+                            checked <=> root.raster-an;
+                            toggled => { root.raster-geaendert(); }
+                        }
+                        ComboBox {
+                            width: 100px;
+                            horizontal-stretch: 0;
+                            enabled: root.raster-an;
+                            model: ["0,5 mm", "1 mm", "2 mm", "2,5 mm", "5 mm", "10 mm"];
+                            current-index <=> root.raster-index;
+                            selected => { root.raster-geaendert(); }
+                        }
+                        Button {
+                            horizontal-stretch: 0;
+                            text: "Alle ans Raster";
+                            enabled: root.raster-an;
+                            clicked => { root.menue("raster_alle"); }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            font-size: 12px;
+                            color: Palette.foreground.transparentize(0.4);
+                            text: !root.raster-an ? "Ohne Raster bewegen sich Objekte in Schritten von 0,5 mm"
+                                : root.raster-mm * arbeitsflaeche.je-mm >= 5px
+                                    ? "Linke obere Ecke rastet ein: Ziehen, Anfasser, Pfeiltasten (Umschalt: 10 mm)"
+                                    : "Linien alle 10 mm, eingerastet wird trotzdem auf das gewählte Raster";
+                        }
+                        Text {
+                            horizontal-stretch: 0;
+                            vertical-alignment: center;
+                            text: "Ansicht";
+                            color: Palette.foreground;
+                        }
+                        ComboBox {
+                            width: 112px;
+                            horizontal-stretch: 0;
+                            model: ["25 %", "33 %", "50 %", "75 %", "Einpassen", "150 %", "200 %", "300 %", "400 %"];
+                            current-index <=> root.ansicht-index;
+                            selected => {
+                                if (self.current-index == 4) {
+                                    arbeitsflaeche.einpassen();
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 1px;
+                    background: Palette.border;
+                }
+                // ---- Arbeitsfläche ----
+                arbeitsflaeche := Rectangle {
+                    vertical-stretch: 1;
+                    background: Palette.alternate-background;
+                    clip: true;
+                    // Maßstab: Etikett eingepasst, mal Zoomstufe; dazu verschoben (Mausrad)
+                    property <length> je-fit: min((self.width - 64px) / root.etikett-breite-mm,
+                                                  (self.height - 64px) / root.etikett-hoehe-mm);
+                    property <length> je-mm: self.je-fit * root.ansicht-stufen[root.ansicht-index];
+                    in-out property <length> pan-x;
+                    in-out property <length> pan-y;
+                    // linke obere Ecke des Etiketts auf der Fläche
+                    property <length> ex: (self.width - root.etikett-breite-mm * self.je-mm) / 2 + self.pan-x;
+                    property <length> ey: (self.height - root.etikett-hoehe-mm * self.je-mm) / 2 + self.pan-y;
+                    // Zoomstufe wechseln; die Stelle unter dem Zeiger bleibt stehen
+                    public function zoomen(stufe: int, mx: length, my: length) {
+                        let neu = max(0, min(root.ansicht-stufen.length - 1, stufe));
+                        let mmx = (mx - self.ex) / self.je-mm;
+                        let mmy = (my - self.ey) / self.je-mm;
+                        root.ansicht-index = neu;
+                        self.pan-x = mx - mmx * self.je-mm - (self.width - root.etikett-breite-mm * self.je-mm) / 2;
+                        self.pan-y = my - mmy * self.je-mm - (self.height - root.etikett-hoehe-mm * self.je-mm) / 2;
+                    }
+                    public function einpassen() {
+                        root.ansicht-index = 4;
+                        self.pan-x = 0;
+                        self.pan-y = 0;
+                    }
+
+                    // Überstand des gewählten Bildes: blass unter dem Etikett, sichtbar nur außerhalb
+                    if root.ueberstand-zeigen: Image {
+                        x: arbeitsflaeche.ex + root.auswahl-x * arbeitsflaeche.je-mm;
+                        y: arbeitsflaeche.ey + root.auswahl-y * arbeitsflaeche.je-mm;
+                        width: root.auswahl-b * arbeitsflaeche.je-mm;
+                        height: root.auswahl-h * arbeitsflaeche.je-mm;
+                        source: root.ueberstand-bild;
+                        image-fit: contain;
+                        opacity: 0.45;
+                    }
+
+                    Rectangle {
+                        width: root.etikett-breite-mm * arbeitsflaeche.je-mm;
+                        height: root.etikett-hoehe-mm * arbeitsflaeche.je-mm;
+                        x: arbeitsflaeche.ex;
+                        y: arbeitsflaeche.ey;
+                        background: white;
+                        border-radius: 1.5 * arbeitsflaeche.je-mm;
+                        drop-shadow-blur: 14px;
+                        drop-shadow-offset-y: 3px;
+                        drop-shadow-color: #00000045;
+                        clip: true;
+
+                        Image {
+                            x: 0;
+                            y: 0;
+                            width: root.bild-breite-mm * arbeitsflaeche.je-mm;
+                            height: root.bild-hoehe-mm * arbeitsflaeche.je-mm;
+                            source: root.vorschau;
+                            image-fit: fill;
+                        }
+
+                        // Rasterlinien: fein nur, wenn sie mindestens 5 px auseinanderliegen
+                        if root.raster-an && root.raster-mm * arbeitsflaeche.je-mm >= 5px: Path {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: root.etikett-breite-mm;
+                            viewbox-height: root.etikett-hoehe-mm;
+                            commands: root.raster-fein;
+                            stroke: #3d7fd6;
+                            stroke-width: 1px;
+                            opacity: 0.16;
+                        }
+                        if root.raster-an: Path {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: root.etikett-breite-mm;
+                            viewbox-height: root.etikett-hoehe-mm;
+                            commands: root.raster-grob;
+                            stroke: #3d7fd6;
+                            stroke-width: 1px;
+                            opacity: 0.38;
+                        }
+
+                        // Was der Druckkopf nicht erreicht (NIIMBOT B1: 48 mm), rötlich markieren
+                        if root.rand-mm > 0: Rectangle {
+                            x: 0;
+                            y: 0;
+                            width: root.rand-quer ? parent.width : root.rand-mm * arbeitsflaeche.je-mm;
+                            height: root.rand-quer ? root.rand-mm * arbeitsflaeche.je-mm : parent.height;
+                            background: #d6453d38;
+                        }
+                        if root.rand-mm > 0: Rectangle {
+                            x: root.rand-quer ? 0 : parent.width - root.rand-mm * arbeitsflaeche.je-mm;
+                            y: root.rand-quer ? parent.height - root.rand-mm * arbeitsflaeche.je-mm : 0;
+                            width: root.rand-quer ? parent.width : root.rand-mm * arbeitsflaeche.je-mm;
+                            height: root.rand-quer ? root.rand-mm * arbeitsflaeche.je-mm : parent.height;
+                            background: #d6453d38;
+                        }
+                        // Bandetiketten: Vorschub an Anfang und Ende bleibt unbedruckt (grau)
+                        if root.rand-vorschub-mm > 0: Rectangle {
+                            x: 0;
+                            y: 0;
+                            width: root.rand-quer ? root.rand-vorschub-mm * arbeitsflaeche.je-mm : parent.width;
+                            height: root.rand-quer ? parent.height : root.rand-vorschub-mm * arbeitsflaeche.je-mm;
+                            background: #7a7a7a40;
+                        }
+                        if root.rand-vorschub-mm > 0: Rectangle {
+                            x: root.rand-quer ? parent.width - root.rand-vorschub-mm * arbeitsflaeche.je-mm : 0;
+                            y: root.rand-quer ? 0 : parent.height - root.rand-vorschub-mm * arbeitsflaeche.je-mm;
+                            width: root.rand-quer ? root.rand-vorschub-mm * arbeitsflaeche.je-mm : parent.width;
+                            height: root.rand-quer ? parent.height : root.rand-vorschub-mm * arbeitsflaeche.je-mm;
+                            background: #7a7a7a40;
+                        }
+                    }
+
+                    // Auswahl, Tasten, Kontextmenü, Klicks und Anfasser liegen über der ganzen Fläche,
+                    // damit man Objekte auch über den Etikettrand hinaus greifen kann
+                    if root.hat-auswahl: Rectangle {
+                        x: arbeitsflaeche.ex + root.auswahl-x * arbeitsflaeche.je-mm - 3px;
+                        y: arbeitsflaeche.ey + root.auswahl-y * arbeitsflaeche.je-mm - 3px;
+                        width: root.auswahl-b * arbeitsflaeche.je-mm + 6px;
+                        height: root.auswahl-h * arbeitsflaeche.je-mm + 6px;
+                        border-width: 1.5px;
+                        // gesperrt oder ausgeblendet: grau (auf dem weißen Etikett wie auf der dunklen Fläche sichtbar)
+                        border-color: root.auswahl-gesperrt || root.auswahl-ausgeblendet ? #8c8c8c : Palette.accent-background;
+                        border-radius: 2px;
+                        background: root.auswahl-ausgeblendet ? transparent
+                            : root.auswahl-gesperrt ? #8c8c8c18 : Palette.accent-background.transparentize(0.92);
+                        // gesperrt: Schloss an der rechten oberen Ecke
+                        if root.auswahl-gesperrt: Rectangle {
+                            x: parent.width - 9px;
+                            y: -9px;
+                            width: 18px;
+                            height: 18px;
+                            border-radius: 9px;
+                            background: Palette.background;
+                            border-width: 1px;
+                            border-color: #8c8c8c;
+                            Image {
+                                source: @image-url("symbole/schloss.svg");
+                                width: 12px;
+                                height: 12px;
+                                colorize: Palette.foreground.transparentize(0.2);
+                            }
+                        }
+                    }
+
+                    // Tastenkürzel, sobald man auf das Etikett geklickt hat
+                    tasten := FocusScope {
+                        width: 0px;
+                        height: 0px;
+                        key-pressed(e) => {
+                            if (e.text == Key.Delete || e.text == Key.Backspace) {
+                                root.menue("loeschen");
+                                return accept;
+                            }
+                            if (e.modifiers.control && e.modifiers.shift && (e.text == "s" || e.text == "S")) {
+                                root.speichern-unter();
+                                return accept;
+                            }
+                            if (e.modifiers.control && (e.text == "s" || e.text == "S")) {
+                                root.speichern();
+                                return accept;
+                            }
+                            if (e.modifiers.control && (e.text == "o" || e.text == "O")) {
+                                root.oeffnen();
+                                return accept;
+                            }
+                            if (e.modifiers.control && e.modifiers.shift && (e.text == "r" || e.text == "R")) {
+                                root.menue("drehen_links");
+                                return accept;
+                            }
+                            if (e.modifiers.control && (e.text == "r" || e.text == "R")) {
+                                root.menue("drehen_rechts");
+                                return accept;
+                            }
+                            if (e.modifiers.control && (e.text == "c" || e.text == "C")) {
+                                root.menue("kopieren");
+                                return accept;
+                            }
+                            if (e.modifiers.control && (e.text == "x" || e.text == "X")) {
+                                root.menue("ausschneiden");
+                                return accept;
+                            }
+                            if (e.modifiers.control && (e.text == "v" || e.text == "V")) {
+                                root.menue("einfuegen");
+                                return accept;
+                            }
+                            if (e.modifiers.control && (e.text == "d" || e.text == "D")) {
+                                root.menue("duplizieren");
+                                return accept;
+                            }
+                            if (e.modifiers.control && (e.text == "+" || e.text == "=")) {
+                                arbeitsflaeche.zoomen(root.ansicht-index + 1, arbeitsflaeche.width / 2, arbeitsflaeche.height / 2);
+                                return accept;
+                            }
+                            if (e.modifiers.control && e.text == "-") {
+                                arbeitsflaeche.zoomen(root.ansicht-index - 1, arbeitsflaeche.width / 2, arbeitsflaeche.height / 2);
+                                return accept;
+                            }
+                            if (e.modifiers.control && e.text == "0") {
+                                arbeitsflaeche.einpassen();
+                                return accept;
+                            }
+                            if (e.text == Key.LeftArrow) {
+                                root.schieben(e.modifiers.shift ? -5 : -0.5, 0);
+                                return accept;
+                            }
+                            if (e.text == Key.RightArrow) {
+                                root.schieben(e.modifiers.shift ? 5 : 0.5, 0);
+                                return accept;
+                            }
+                            if (e.text == Key.UpArrow) {
+                                root.schieben(0, e.modifiers.shift ? -5 : -0.5);
+                                return accept;
+                            }
+                            if (e.text == Key.DownArrow) {
+                                root.schieben(0, e.modifiers.shift ? 5 : 0.5);
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+
+                    // Kontextmenü: öffnet sich nicht selbst, sondern nach dem Rechtsklick unten,
+                    // damit vorher das Objekt unter dem Zeiger gewählt ist
+                    kontext := ContextMenuArea {
+                        enabled: false;
+                        Menu {
+                            if root.hat-auswahl: MenuItem {
+                                title: "Ausschneiden";
+                                activated => { root.menue("ausschneiden"); }
+                            }
+                            if root.hat-auswahl: MenuItem {
+                                title: "Kopieren";
+                                activated => { root.menue("kopieren"); }
+                            }
+                            MenuItem {
+                                title: root.hat-auswahl ? "Einfügen" : "Hier einfügen";
+                                enabled: root.ablage-voll;
+                                activated => { root.menue("einfuegen"); }
+                            }
+                            if root.hat-auswahl: MenuItem {
+                                title: "Duplizieren";
+                                activated => { root.menue("duplizieren"); }
+                            }
+                            if root.hat-auswahl: MenuItem {
+                                title: "Umbenennen …";
+                                activated => { root.menue("umbenennen"); }
+                            }
+                            if root.hat-auswahl: MenuItem {
+                                title: root.auswahl-ausgeblendet ? "Einblenden" : "Ausblenden (nicht drucken)";
+                                activated => { root.menue("ausblenden"); }
+                            }
+                            if root.hat-auswahl: MenuItem {
+                                title: root.auswahl-gesperrt ? "Entsperren" : "Sperren (nicht verschiebbar)";
+                                activated => { root.menue("sperren"); }
+                            }
+                            if root.hat-auswahl: MenuSeparator { }
+                            if root.hat-auswahl: Menu {
+                                title: "Ebene";
+                                MenuItem {
+                                    title: "Ganz nach vorn";
+                                    enabled: root.auswahl-index < root.objekte.length - 1;
+                                    activated => { root.menue("ganz_vorn"); }
+                                }
+                                MenuItem {
+                                    title: "Eine Ebene nach vorn";
+                                    enabled: root.auswahl-index < root.objekte.length - 1;
+                                    activated => { root.menue("vorn"); }
+                                }
+                                MenuItem {
+                                    title: "Eine Ebene nach hinten";
+                                    enabled: root.auswahl-index > 0;
+                                    activated => { root.menue("hinten"); }
+                                }
+                                MenuItem {
+                                    title: "Ganz nach hinten";
+                                    enabled: root.auswahl-index > 0;
+                                    activated => { root.menue("ganz_hinten"); }
+                                }
+                            }
+                            if root.hat-auswahl: Menu {
+                                title: "Auf dem Etikett ausrichten";
+                                MenuItem {
+                                    title: "Horizontal zentrieren";
+                                    activated => { root.menue("mitte_waagerecht"); }
+                                }
+                                MenuItem {
+                                    title: "Vertikal zentrieren";
+                                    activated => { root.menue("mitte_senkrecht"); }
+                                }
+                                MenuItem {
+                                    title: "Ganz zentrieren";
+                                    activated => { root.menue("mitte_beide"); }
+                                }
+                                MenuSeparator { }
+                                MenuItem {
+                                    title: "An den linken Rand";
+                                    activated => { root.menue("rand_links"); }
+                                }
+                                MenuItem {
+                                    title: "An den rechten Rand";
+                                    activated => { root.menue("rand_rechts"); }
+                                }
+                                MenuItem {
+                                    title: "An den oberen Rand";
+                                    activated => { root.menue("rand_oben"); }
+                                }
+                                MenuItem {
+                                    title: "An den unteren Rand";
+                                    activated => { root.menue("rand_unten"); }
+                                }
+                            }
+                            if root.auswahl-art == "Text" || root.auswahl-art == "Barcode" || root.auswahl-art == "Bild" || root.auswahl-art == "QR-Code": MenuItem {
+                                title: root.auswahl-art == "QR-Code" ? "Alle Felder aus Tabelle füllen" : "Aus Tabelle füllen";
+                                enabled: !root.feld-aus-tabelle;
+                                activated => { root.menue("tabelle"); }
+                            }
+                            if root.auswahl-art == "Bild": MenuItem {
+                                title: "Bild ersetzen …";
+                                activated => { root.menue("bild_ersetzen"); }
+                            }
+                            if root.hat-auswahl: MenuSeparator { }
+                            if root.hat-auswahl: MenuItem {
+                                title: "Rechts drehen (90°)";
+                                activated => { root.menue("drehen_rechts"); }
+                            }
+                            if root.hat-auswahl: MenuItem {
+                                title: "Links drehen (90°)";
+                                activated => { root.menue("drehen_links"); }
+                            }
+                            if root.auswahl-art == "Bild": MenuItem {
+                                title: "Aufs Etikett einpassen";
+                                activated => { root.menue("einpassen"); }
+                            }
+                            if root.auswahl-art == "Bild" && root.bild-original-bekannt: MenuItem {
+                                title: "Originalgröße (100 %)";
+                                activated => { root.menue("originalgroesse"); }
+                            }
+                            if root.hat-auswahl: MenuSeparator { }
+                            if root.hat-auswahl: MenuItem {
+                                title: "Löschen";
+                                activated => { root.menue("loeschen"); }
+                            }
+                            if !root.hat-auswahl: MenuSeparator { }
+                            if !root.hat-auswahl: Menu {
+                                title: "Neu an dieser Stelle";
+                                MenuItem {
+                                    title: "Text";
+                                    activated => { root.menue("neu_text"); }
+                                }
+                                MenuItem {
+                                    title: "Rahmen";
+                                    activated => { root.menue("neu_rahmen"); }
+                                }
+                                MenuItem {
+                                    title: "Graufläche";
+                                    activated => { root.menue("neu_flaeche"); }
+                                }
+                                MenuItem {
+                                    title: "Barcode";
+                                    activated => { root.menue("neu_barcode"); }
+                                }
+                                MenuItem {
+                                    title: "QR-Code";
+                                    activated => { root.menue("neu_qr"); }
+                                }
+                                MenuItem {
+                                    title: "Bild oder PDF …";
+                                    activated => { root.menue("neu_bild"); }
+                                }
+                            }
+                            if !root.hat-auswahl: MenuSeparator { }
+                            if !root.hat-auswahl: MenuItem {
+                                title: root.quer-gezeigt ? "Hochformat gestalten" : "Querformat gestalten";
+                                activated => { root.menue("umlegen"); }
+                            }
+                        }
+                    }
+
+                    TouchArea {
+                        mouse-cursor: root.hat-auswahl && !root.auswahl-gesperrt && self.pressed ? MouseCursor.move : MouseCursor.default;
+                        pointer-event(ereignis) => {
+                            if (ereignis.kind == PointerEventKind.down && ereignis.button == PointerEventButton.left) {
+                                tasten.focus();
+                                root.klick((self.mouse-x - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (self.mouse-y - arbeitsflaeche.ey) / arbeitsflaeche.je-mm);
+                            }
+                            if (ereignis.kind == PointerEventKind.down && ereignis.button == PointerEventButton.right) {
+                                tasten.focus();
+                                root.rechtsklick((self.mouse-x - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (self.mouse-y - arbeitsflaeche.ey) / arbeitsflaeche.je-mm);
+                                root.menue-x = self.mouse-x;
+                                root.menue-y = self.mouse-y;
+                                menue-zeitgeber.running = true;
+                            }
+                        }
+                        scroll-event(e) => {
+                            if (e.modifiers.control) {
+                                arbeitsflaeche.zoomen(root.ansicht-index + (e.delta-y > 0 ? 1 : -1), self.mouse-x, self.mouse-y);
+                            } else if (e.modifiers.shift) {
+                                arbeitsflaeche.pan-x += e.delta-y;
+                            } else {
+                                arbeitsflaeche.pan-x += e.delta-x;
+                                arbeitsflaeche.pan-y += e.delta-y;
+                            }
+                            accept
+                        }
+                        moved => {
+                            if (self.pressed) {
+                                root.ziehen((self.mouse-x - self.pressed-x) / arbeitsflaeche.je-mm,
+                                            (self.mouse-y - self.pressed-y) / arbeitsflaeche.je-mm);
+                            }
+                        }
+                    }
+
+                    if root.hat-auswahl && !root.auswahl-gesperrt && !root.auswahl-ausgeblendet && !root.druckt: Griff {
+                        x: arbeitsflaeche.ex + (root.auswahl-x + 0 * root.auswahl-b) * arbeitsflaeche.je-mm - 7px;
+                        y: arbeitsflaeche.ey + (root.auswahl-y + 0 * root.auswahl-h) * arbeitsflaeche.je-mm - 7px;
+                        zeiger: MouseCursor.nwse-resize;
+                        start(px, py) => { tasten.focus(); root.griff-start(0, (px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm); }
+                        ziehen(px, py, frei) => { root.griff-ziehen((px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm, frei); }
+                        ende => { root.griff-ende(); }
+                    }
+                    if root.hat-auswahl && !root.auswahl-gesperrt && !root.auswahl-ausgeblendet && !root.druckt: Griff {
+                        x: arbeitsflaeche.ex + (root.auswahl-x + 0.5 * root.auswahl-b) * arbeitsflaeche.je-mm - 7px;
+                        y: arbeitsflaeche.ey + (root.auswahl-y + 0 * root.auswahl-h) * arbeitsflaeche.je-mm - 7px;
+                        zeiger: MouseCursor.ns-resize;
+                        start(px, py) => { tasten.focus(); root.griff-start(1, (px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm); }
+                        ziehen(px, py, frei) => { root.griff-ziehen((px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm, frei); }
+                        ende => { root.griff-ende(); }
+                    }
+                    if root.hat-auswahl && !root.auswahl-gesperrt && !root.auswahl-ausgeblendet && !root.druckt: Griff {
+                        x: arbeitsflaeche.ex + (root.auswahl-x + 1 * root.auswahl-b) * arbeitsflaeche.je-mm - 7px;
+                        y: arbeitsflaeche.ey + (root.auswahl-y + 0 * root.auswahl-h) * arbeitsflaeche.je-mm - 7px;
+                        zeiger: MouseCursor.nesw-resize;
+                        start(px, py) => { tasten.focus(); root.griff-start(2, (px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm); }
+                        ziehen(px, py, frei) => { root.griff-ziehen((px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm, frei); }
+                        ende => { root.griff-ende(); }
+                    }
+                    if root.hat-auswahl && !root.auswahl-gesperrt && !root.auswahl-ausgeblendet && !root.druckt: Griff {
+                        x: arbeitsflaeche.ex + (root.auswahl-x + 1 * root.auswahl-b) * arbeitsflaeche.je-mm - 7px;
+                        y: arbeitsflaeche.ey + (root.auswahl-y + 0.5 * root.auswahl-h) * arbeitsflaeche.je-mm - 7px;
+                        zeiger: MouseCursor.ew-resize;
+                        start(px, py) => { tasten.focus(); root.griff-start(3, (px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm); }
+                        ziehen(px, py, frei) => { root.griff-ziehen((px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm, frei); }
+                        ende => { root.griff-ende(); }
+                    }
+                    if root.hat-auswahl && !root.auswahl-gesperrt && !root.auswahl-ausgeblendet && !root.druckt: Griff {
+                        x: arbeitsflaeche.ex + (root.auswahl-x + 1 * root.auswahl-b) * arbeitsflaeche.je-mm - 7px;
+                        y: arbeitsflaeche.ey + (root.auswahl-y + 1 * root.auswahl-h) * arbeitsflaeche.je-mm - 7px;
+                        zeiger: MouseCursor.nwse-resize;
+                        start(px, py) => { tasten.focus(); root.griff-start(4, (px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm); }
+                        ziehen(px, py, frei) => { root.griff-ziehen((px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm, frei); }
+                        ende => { root.griff-ende(); }
+                    }
+                    if root.hat-auswahl && !root.auswahl-gesperrt && !root.auswahl-ausgeblendet && !root.druckt: Griff {
+                        x: arbeitsflaeche.ex + (root.auswahl-x + 0.5 * root.auswahl-b) * arbeitsflaeche.je-mm - 7px;
+                        y: arbeitsflaeche.ey + (root.auswahl-y + 1 * root.auswahl-h) * arbeitsflaeche.je-mm - 7px;
+                        zeiger: MouseCursor.ns-resize;
+                        start(px, py) => { tasten.focus(); root.griff-start(5, (px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm); }
+                        ziehen(px, py, frei) => { root.griff-ziehen((px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm, frei); }
+                        ende => { root.griff-ende(); }
+                    }
+                    if root.hat-auswahl && !root.auswahl-gesperrt && !root.auswahl-ausgeblendet && !root.druckt: Griff {
+                        x: arbeitsflaeche.ex + (root.auswahl-x + 0 * root.auswahl-b) * arbeitsflaeche.je-mm - 7px;
+                        y: arbeitsflaeche.ey + (root.auswahl-y + 1 * root.auswahl-h) * arbeitsflaeche.je-mm - 7px;
+                        zeiger: MouseCursor.nesw-resize;
+                        start(px, py) => { tasten.focus(); root.griff-start(6, (px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm); }
+                        ziehen(px, py, frei) => { root.griff-ziehen((px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm, frei); }
+                        ende => { root.griff-ende(); }
+                    }
+                    if root.hat-auswahl && !root.auswahl-gesperrt && !root.auswahl-ausgeblendet && !root.druckt: Griff {
+                        x: arbeitsflaeche.ex + (root.auswahl-x + 0 * root.auswahl-b) * arbeitsflaeche.je-mm - 7px;
+                        y: arbeitsflaeche.ey + (root.auswahl-y + 0.5 * root.auswahl-h) * arbeitsflaeche.je-mm - 7px;
+                        zeiger: MouseCursor.ew-resize;
+                        start(px, py) => { tasten.focus(); root.griff-start(7, (px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm); }
+                        ziehen(px, py, frei) => { root.griff-ziehen((px - arbeitsflaeche.ex) / arbeitsflaeche.je-mm, (py - arbeitsflaeche.ey) / arbeitsflaeche.je-mm, frei); }
+                        ende => { root.griff-ende(); }
+                    }
+                }
+
+                // ---- Datensätze (Seriendruck) ----
+                if root.reiter == 3 && root.serie-geladen: Rectangle {
+                    height: 250px;
+                    background: Palette.background;
+                    Rectangle {
+                        y: 0;
+                        height: 1px;
+                        background: Palette.border;
+                    }
+                    VerticalLayout {
+                        padding: 8px;
+                        padding-top: 6px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "Datensätze";
+                                font-weight: 600;
+                                color: Palette.foreground;
+                            }
+                            Text {
+                                text: "Haken = wird gedruckt · Zeile anklicken = Vorschau";
+                                font-size: 12px;
+                                horizontal-stretch: 1;
+                                color: Palette.foreground.transparentize(0.4);
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.serie-datei;
+                                font-size: 12px;
+                                overflow: elide;
+                                max-width: 420px;
+                                color: Palette.foreground.transparentize(0.3);
+                                vertical-alignment: center;
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: 4px;
+                            spacing: 8px;
+                            Rectangle { width: 24px; }
+                            Text { text: "Zeile"; width: 40px; font-size: 12px; font-weight: 600; color: Palette.foreground; }
+                            Text { text: "Status"; width: 92px; font-size: 12px; font-weight: 600; color: Palette.foreground; }
+                            Text { text: "Inhalt"; horizontal-stretch: 1; font-size: 12px; font-weight: 600; color: Palette.foreground; }
+                            Text { text: "Anzahl"; width: 46px; font-size: 12px; font-weight: 600; color: Palette.foreground; }
+                            Text { text: "Meldung"; width: 360px; font-size: 12px; font-weight: 600; color: Palette.foreground; }
+                        }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                alignment: start;
+                                for zeile[i] in root.datenzeilen: Rectangle {
+                                    height: 26px;
+                                    border-radius: 4px;
+                                    background: i == root.datenzeile-aktiv ? Palette.accent-background.transparentize(0.8)
+                                        : zeilen-klick.has-hover ? Palette.foreground.transparentize(0.93) : transparent;
+                                    zeilen-klick := TouchArea {
+                                        clicked => { root.datenzeile-zeigen(i); }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: 4px;
+                                        spacing: 8px;
+                                        CheckBox {
+                                            width: 24px;
+                                            checked: zeile.gewaehlt;
+                                            enabled: zeile.waehlbar;
+                                            toggled => { root.datenzeile-umschalten(i, self.checked); }
+                                        }
+                                        Text {
+                                            text: zeile.zeile;
+                                            width: 40px;
+                                            vertical-alignment: center;
+                                            color: Palette.foreground.transparentize(0.3);
+                                        }
+                                        HorizontalLayout {
+                                            width: 92px;
+                                            spacing: 5px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                Zustandspunkt { stufe: zeile.stufe; }
+                                            }
+                                            Text {
+                                                text: zeile.status;
+                                                font-size: 12px;
+                                                vertical-alignment: center;
+                                                color: Palette.foreground;
+                                            }
+                                        }
+                                        Text {
+                                            text: zeile.werte;
+                                            horizontal-stretch: 1;
+                                            overflow: elide;
+                                            vertical-alignment: center;
+                                            color: Palette.foreground;
+                                        }
+                                        Text {
+                                            text: zeile.anzahl;
+                                            width: 46px;
+                                            vertical-alignment: center;
+                                            color: Palette.foreground;
+                                        }
+                                        Text {
+                                            text: zeile.meldung;
+                                            width: 360px;
+                                            font-size: 12px;
+                                            overflow: elide;
+                                            vertical-alignment: center;
+                                            color: zeile.stufe == 4 ? #d1242f : zeile.stufe == 3 ? #b07a00 : Palette.foreground.transparentize(0.35);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 1px;
+                background: Palette.border;
+            }
+
+            // ---- Eigenschaften ----
+            Rectangle {
+                width: 310px;
+                background: Palette.background;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    Text {
+                        text: root.hat-auswahl ? root.auswahl-art : "Kein Objekt gewählt";
+                        font-size: 16px;
+                        font-weight: 600;
+                        color: Palette.foreground;
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 2;
+                        VerticalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            padding-right: 12px;
+
+                            if !root.hat-auswahl: Text {
+                                text: "Objekt auf dem Etikett anklicken oder unten in der Liste wählen. Ziehen verschiebt es.";
+                                wrap: word-wrap;
+                                color: Palette.foreground.transparentize(0.35);
+                            }
+
+                            if root.hat-auswahl: VerticalLayout {
+                                spacing: 6px;
+                                Feld {
+                                    beschriftung: "X";
+                                    einheit: "mm";
+                                    wert <=> root.feld-x;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                                Feld {
+                                    beschriftung: "Y";
+                                    einheit: "mm";
+                                    wert <=> root.feld-y;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: "Drehung";
+                                        width: 76px;
+                                        vertical-alignment: center;
+                                        color: Palette.foreground;
+                                    }
+                                    Button {
+                                        text: "↺ 90°";
+                                        horizontal-stretch: 1;
+                                        clicked => { root.menue("drehen_links"); }
+                                    }
+                                    Button {
+                                        text: "↻ 90°";
+                                        horizontal-stretch: 1;
+                                        clicked => { root.menue("drehen_rechts"); }
+                                    }
+                                    Text {
+                                        text: root.feld-drehung;
+                                        width: 34px;
+                                        vertical-alignment: center;
+                                        color: Palette.foreground.transparentize(0.4);
+                                    }
+                                }
+                            }
+
+                            if root.auswahl-art == "Text": VerticalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: "Inhalt";
+                                    color: Palette.foreground;
+                                }
+                                TextEdit {
+                                    vertical-stretch: 0;
+                                    height: 90px;
+                                    text <=> root.feld-text;
+                                    edited(t) => { root.eigenschaft-geaendert(); }
+                                }
+                                Button {
+                                    text: "Aus Tabelle füllen";
+                                    enabled: !root.feld-aus-tabelle;
+                                    clicked => { root.als-spalte(); }
+                                }
+                                Feld {
+                                    beschriftung: "Größe";
+                                    einheit: "pt";
+                                    wert <=> root.feld-groesse;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    CheckBox {
+                                        text: "Fett";
+                                        checked <=> root.feld-fett;
+                                        toggled => { root.eigenschaft-geaendert(); }
+                                    }
+                                    ComboBox {
+                                        horizontal-stretch: 1;
+                                        model: ["Linksbündig", "Zentriert", "Rechtsbündig"];
+                                        current-index <=> root.feld-ausrichtung;
+                                        selected(t) => { root.eigenschaft-geaendert(); }
+                                    }
+                                }
+                                CheckBox {
+                                    text: "Feste Feldgröße";
+                                    checked <=> root.feld-kasten;
+                                    toggled => { root.text-feld-umschalten(); }
+                                }
+                                if root.feld-kasten: VerticalLayout {
+                                    spacing: 6px;
+                                    Feld {
+                                        beschriftung: "Breite";
+                                        einheit: "mm";
+                                        wert <=> root.feld-b;
+                                        geaendert => { root.eigenschaft-geaendert(); }
+                                    }
+                                    Feld {
+                                        beschriftung: "Höhe";
+                                        einheit: "mm";
+                                        wert <=> root.feld-h;
+                                        geaendert => { root.eigenschaft-geaendert(); }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Text {
+                                            text: "Zu lang";
+                                            width: 76px;
+                                            vertical-alignment: center;
+                                            color: Palette.foreground;
+                                        }
+                                        ComboBox {
+                                            horizontal-stretch: 1;
+                                            model: ["Umbrechen, kleiner", "Nur kleiner", "Nur umbrechen", "Abschneiden"];
+                                            current-index <=> root.feld-anpassen;
+                                            selected(t) => { root.eigenschaft-geaendert(); }
+                                        }
+                                    }
+                                    Feld {
+                                        beschriftung: "Mindestens";
+                                        einheit: "pt";
+                                        wert <=> root.feld-min;
+                                        geaendert => { root.eigenschaft-geaendert(); }
+                                    }
+                                    Text {
+                                        text: "Höhe leer = Text wächst nach unten. Was trotz Umbruch und Mindestgröße nicht passt, wird mit „…“ gekürzt und vor dem Druck gemeldet.";
+                                        wrap: word-wrap;
+                                        font-size: 12px;
+                                        color: Palette.foreground.transparentize(0.35);
+                                    }
+                                }
+                            }
+
+                            if root.auswahl-art == "Rahmen" || root.auswahl-art == "Fläche": VerticalLayout {
+                                spacing: 6px;
+                                Feld {
+                                    beschriftung: "Breite";
+                                    einheit: "mm";
+                                    wert <=> root.feld-b;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                                Feld {
+                                    beschriftung: "Höhe";
+                                    einheit: "mm";
+                                    wert <=> root.feld-h;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                            }
+
+                            if root.auswahl-art == "Rahmen": Feld {
+                                beschriftung: "Linie";
+                                einheit: "mm";
+                                wert <=> root.feld-staerke;
+                                geaendert => { root.eigenschaft-geaendert(); }
+                            }
+
+                            if root.auswahl-art == "Fläche": HorizontalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: "Grauwert";
+                                    width: 76px;
+                                    vertical-alignment: center;
+                                    color: Palette.foreground;
+                                }
+                                Slider {
+                                    horizontal-stretch: 1;
+                                    minimum: 0;
+                                    maximum: 100;
+                                    value <=> root.feld-grau;
+                                    changed(v) => { root.eigenschaft-geaendert(); }
+                                }
+                                Text {
+                                    text: "\{round(root.feld-grau)} %";
+                                    width: 40px;
+                                    vertical-alignment: center;
+                                    color: Palette.foreground;
+                                }
+                            }
+
+                            if root.auswahl-art == "Barcode": VerticalLayout {
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: "Art";
+                                        width: 76px;
+                                        vertical-alignment: center;
+                                        color: Palette.foreground;
+                                    }
+                                    ComboBox {
+                                        horizontal-stretch: 1;
+                                        model: ["Code 128", "EAN-13", "EAN-8", "Code 39"];
+                                        current-index <=> root.feld-code-art;
+                                        selected(t) => { root.eigenschaft-geaendert(); }
+                                    }
+                                }
+                                Feld {
+                                    beschriftung: "Inhalt";
+                                    wert <=> root.feld-text;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                                Button {
+                                    text: "Aus Tabelle füllen";
+                                    enabled: !root.feld-aus-tabelle;
+                                    clicked => { root.als-spalte(); }
+                                }
+                                Feld {
+                                    beschriftung: "Breite";
+                                    einheit: "mm";
+                                    wert <=> root.feld-b;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                                Feld {
+                                    beschriftung: "Höhe";
+                                    einheit: "mm";
+                                    wert <=> root.feld-h;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                                CheckBox {
+                                    text: "Klartext darunter";
+                                    checked <=> root.feld-klartext;
+                                    toggled => { root.eigenschaft-geaendert(); }
+                                }
+                            }
+
+                            if root.auswahl-art == "QR-Code": VerticalLayout {
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: "Inhalt";
+                                        width: 76px;
+                                        vertical-alignment: center;
+                                        color: Palette.foreground;
+                                    }
+                                    ComboBox {
+                                        horizontal-stretch: 1;
+                                        model: root.qr-typen;
+                                        current-index <=> root.qr-typ-index;
+                                        selected(t) => { root.qr-typ-gewaehlt(self.current-index); }
+                                    }
+                                }
+                                Button {
+                                    text: "Alle Felder aus Tabelle füllen";
+                                    enabled: !root.feld-aus-tabelle;
+                                    clicked => { root.qr-aus-tabelle(); }
+                                }
+                                if root.qr-typ-hinweis != "": Text {
+                                    text: root.qr-typ-hinweis;
+                                    wrap: word-wrap;
+                                    font-size: 12px;
+                                    color: Palette.foreground.transparentize(0.3);
+                                }
+                                for feld[i] in root.qr-felder: VerticalLayout {
+                                    spacing: 2px;
+                                    if feld.art != 4: Text {
+                                        text: feld.beschriftung;
+                                        font-size: 12px;
+                                        color: Palette.foreground.transparentize(0.15);
+                                    }
+                                    if feld.art == 0 || feld.art == 5 || feld.art == 6: LineEdit {
+                                        horizontal-stretch: 1;
+                                        text: feld.wert;
+                                        placeholder-text: feld.platzhalter;
+                                        edited(t) => { root.qr-feld-geaendert(i, t, true); }
+                                    }
+                                    if feld.art == 2: LineEdit {
+                                        horizontal-stretch: 1;
+                                        input-type: password;
+                                        text: feld.wert;
+                                        placeholder-text: feld.platzhalter;
+                                        edited(t) => { root.qr-feld-geaendert(i, t, true); }
+                                    }
+                                    if feld.art == 1: TextEdit {
+                                        horizontal-stretch: 1;
+                                        vertical-stretch: 0;
+                                        height: 64px;
+                                        text: feld.wert;
+                                        edited(t) => { root.qr-feld-geaendert(i, t, true); }
+                                    }
+                                    if feld.art == 3: ComboBox {
+                                        horizontal-stretch: 1;
+                                        model: feld.auswahl;
+                                        current-index: feld.auswahl-index;
+                                        selected(t) => { root.qr-feld-geaendert(i, "\{self.current-index}", false); }
+                                    }
+                                    if feld.art == 4: CheckBox {
+                                        horizontal-stretch: 1;
+                                        text: feld.beschriftung;
+                                        checked: feld.wert == "1";
+                                        toggled => { root.qr-feld-geaendert(i, self.checked ? "1" : "0", false); }
+                                    }
+                                }
+                                Feld {
+                                    beschriftung: "Größe";
+                                    einheit: "mm";
+                                    wert <=> root.feld-b;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: "Fehlerkorr.";
+                                        width: 76px;
+                                        vertical-alignment: center;
+                                        color: Palette.foreground;
+                                    }
+                                    ComboBox {
+                                        horizontal-stretch: 1;
+                                        enabled: !root.qr-fk-fest;
+                                        model: ["L – 7 %", "M – 15 %", "Q – 25 %", "H – 30 %"];
+                                        current-index <=> root.feld-fehler;
+                                        selected(t) => { root.eigenschaft-geaendert(); }
+                                    }
+                                }
+                            }
+
+                            if root.auswahl-art == "Bild": VerticalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: root.bild-quelle;
+                                    wrap: word-wrap;
+                                    font-size: 12px;
+                                    color: Palette.foreground.transparentize(0.2);
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Button {
+                                        text: "Bild/PDF …";
+                                        horizontal-stretch: 1;
+                                        clicked => { root.bild-waehlen(); }
+                                    }
+                                    Button {
+                                        text: "Aus Tabelle";
+                                        horizontal-stretch: 1;
+                                        enabled: !root.feld-aus-tabelle;
+                                        clicked => { root.als-spalte(); }
+                                    }
+                                }
+                                if root.bild-pdf-seiten > 1: HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: "PDF-Seite";
+                                        width: 76px;
+                                        vertical-alignment: center;
+                                        color: Palette.foreground;
+                                    }
+                                    SpinBox {
+                                        horizontal-stretch: 1;
+                                        minimum: 1;
+                                        maximum: root.bild-pdf-seiten;
+                                        value <=> root.feld-seite;
+                                        edited(v) => { root.eigenschaft-geaendert(); }
+                                    }
+                                    Text {
+                                        text: "von \{root.bild-pdf-seiten}";
+                                        vertical-alignment: center;
+                                        color: Palette.foreground.transparentize(0.4);
+                                    }
+                                }
+                                Feld {
+                                    beschriftung: "Breite";
+                                    einheit: "mm";
+                                    wert <=> root.feld-b;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                                Feld {
+                                    beschriftung: "Höhe";
+                                    einheit: "mm";
+                                    wert <=> root.feld-h;
+                                    geaendert => { root.eigenschaft-geaendert(); }
+                                }
+                                if root.bild-original-bekannt: Feld {
+                                    beschriftung: "Maßstab";
+                                    einheit: "%";
+                                    wert <=> root.feld-massstab;
+                                    geaendert => { root.massstab-geaendert(); }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Button {
+                                        text: "Einpassen";
+                                        horizontal-stretch: 1;
+                                        clicked => { root.menue("einpassen"); }
+                                    }
+                                    if root.bild-original-bekannt: Button {
+                                        text: "Originalgröße";
+                                        horizontal-stretch: 1;
+                                        clicked => { root.menue("originalgroesse"); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: "Druck";
+                                        width: 76px;
+                                        vertical-alignment: center;
+                                        color: Palette.foreground;
+                                    }
+                                    ComboBox {
+                                        horizontal-stretch: 1;
+                                        model: ["Graustufen (Foto)", "Strich (Logo, Text)"];
+                                        current-index <=> root.feld-darstellung;
+                                        selected(t) => { root.eigenschaft-geaendert(); }
+                                    }
+                                }
+                                CheckBox {
+                                    text: "Seitenverhältnis behalten";
+                                    checked <=> root.feld-seitenverhaeltnis;
+                                    toggled => { root.eigenschaft-geaendert(); }
+                                }
+                            }
+
+                            if root.feld-hinweis != "" && root.auswahl-art != "": Text {
+                                text: root.feld-hinweis;
+                                wrap: word-wrap;
+                                font-size: 12px;
+                                color: Palette.foreground.transparentize(0.3);
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: Palette.border;
+                    }
+                    HorizontalLayout {
+                        Text {
+                            text: "Objekte";
+                            font-weight: 600;
+                            color: Palette.foreground;
+                        }
+                        Text {
+                            text: root.objekte.length > 1 ? "oben liegt vorn · zum Umsortieren ziehen" : "";
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            font-size: 11px;
+                            color: Palette.foreground.transparentize(0.5);
+                        }
+                    }
+                    objektliste := ScrollView {
+                        vertical-stretch: 0;
+                        height: max(60px, min(230px, root.objekte.length * 28px + 4px));
+                        VerticalLayout {
+                            alignment: start;
+                            for eintrag[r] in root.objekte: Rectangle {
+                                property <bool> gewaehlt: eintrag.index == root.auswahl-index;
+                                property <bool> ueber: zeile.has-hover || auge.has-hover || schloss.has-hover || weg.has-hover;
+                                property <float> blass: eintrag.ausgeblendet ? 0.55 : 0;
+                                height: 28px;
+                                border-radius: 4px;
+                                background: root.zieh-zeile == r ? Palette.accent-background.transparentize(0.65)
+                                    : gewaehlt ? Palette.accent-background.transparentize(0.8)
+                                    : ueber ? Palette.foreground.transparentize(0.93) : transparent;
+                                if root.umbenennen-index != eintrag.index: Text {
+                                    x: 8px;
+                                    text: eintrag.name;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    width: parent.width - 92px;
+                                    color: Palette.foreground.transparentize(blass);
+                                    font-italic: eintrag.ausgeblendet;
+                                }
+                                zeile := TouchArea {
+                                    clicked => { root.objekt-waehlen(eintrag.index); }
+                                    double-clicked => { root.objekt-waehlen(eintrag.index); root.umbenennen-index = eintrag.index; }
+                                    pointer-event(e) => {
+                                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                                            root.objekt-waehlen(eintrag.index);
+                                            root.listen-menue(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                        }
+                                        if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+                                            if (root.zieh-zeile == r && root.zieh-ziel != r) {
+                                                // Liste von vorn nach hinten: Zeile z ist die Stelle (Anzahl − 1 − z)
+                                                root.objekt-verschieben(eintrag.index, root.objekte.length - 1 - root.zieh-ziel);
+                                            }
+                                            root.zieh-zeile = -1;
+                                            root.zieh-ziel = -1;
+                                        }
+                                    }
+                                    // Zeile ziehen: Ebenenreihenfolge ändern
+                                    moved => {
+                                        if (self.pressed && (root.zieh-zeile == r || abs(self.mouse-y - self.pressed-y) > 6px)) {
+                                            root.zieh-zeile = r;
+                                            root.zieh-ziel = clamp(r + round((self.mouse-y - self.pressed-y) / 28px), 0, root.objekte.length - 1);
+                                        }
+                                    }
+                                }
+                                // Einfügemarke beim Ziehen: oberhalb oder unterhalb der Zielzeile
+                                if root.zieh-zeile >= 0 && root.zieh-ziel == r && root.zieh-zeile != r: Rectangle {
+                                    y: root.zieh-ziel < root.zieh-zeile ? 0px : parent.height - 2px;
+                                    height: 2px;
+                                    background: Palette.accent-background;
+                                }
+                                // Name bearbeiten (Doppelklick oder „Umbenennen …“): Eingabe übernimmt, Esc bricht ab
+                                if root.umbenennen-index == eintrag.index: FocusScope {
+                                    property <bool> fertig;
+                                    x: 2px;
+                                    y: 2px;
+                                    width: parent.width - 88px;
+                                    height: parent.height - 4px;
+                                    key-pressed(e) => {
+                                        if (e.text == Key.Escape) {
+                                            self.fertig = true;
+                                            root.umbenennen-index = -1;
+                                            return accept;
+                                        }
+                                        reject
+                                    }
+                                    namensfeld := LineEdit {
+                                        width: 100%;
+                                        height: 100%;
+                                        text: eintrag.name;
+                                        placeholder-text: "Name (leer: automatisch)";
+                                        init => {
+                                            self.focus();
+                                            self.select-all();
+                                        }
+                                        accepted(t) => {
+                                            parent.fertig = true;
+                                            root.objekt-umbenennen(eintrag.index, t);
+                                        }
+                                        changed has-focus => {
+                                            if (!self.has-focus && !parent.fertig) {
+                                                parent.fertig = true;
+                                                root.objekt-umbenennen(eintrag.index, self.text);
+                                            }
+                                        }
+                                    }
+                                }
+                                // Ausblenden, Sperren, Löschen (liegen über der Zeile, damit der Klick nicht auch wählt);
+                                // Auge und Schloss erscheinen beim Darüberfahren und bleiben sichtbar, solange sie gelten
+                                Rectangle {
+                                    x: parent.width - 82px;
+                                    y: 3px;
+                                    width: 24px;
+                                    height: 22px;
+                                    border-radius: 3px;
+                                    background: auge.pressed ? Palette.foreground.transparentize(0.8)
+                                        : auge.has-hover ? Palette.foreground.transparentize(0.88) : transparent;
+                                    Image {
+                                        source: eintrag.ausgeblendet ? @image-url("symbole/auge_zu.svg") : @image-url("symbole/auge.svg");
+                                        width: 15px;
+                                        height: 15px;
+                                        visible: eintrag.ausgeblendet || ueber || gewaehlt;
+                                        colorize: Palette.foreground.transparentize(eintrag.ausgeblendet || auge.has-hover ? 0.15 : 0.6);
+                                    }
+                                    auge := TouchArea {
+                                        clicked => { root.objekt-umschalten(eintrag.index, "ausblenden"); }
+                                    }
+                                }
+                                Rectangle {
+                                    x: parent.width - 56px;
+                                    y: 3px;
+                                    width: 24px;
+                                    height: 22px;
+                                    border-radius: 3px;
+                                    background: schloss.pressed ? Palette.foreground.transparentize(0.8)
+                                        : schloss.has-hover ? Palette.foreground.transparentize(0.88) : transparent;
+                                    Image {
+                                        source: eintrag.gesperrt ? @image-url("symbole/schloss.svg") : @image-url("symbole/schloss_offen.svg");
+                                        width: 15px;
+                                        height: 15px;
+                                        visible: eintrag.gesperrt || ueber || gewaehlt;
+                                        colorize: Palette.foreground.transparentize(eintrag.gesperrt || schloss.has-hover ? 0.15 : 0.6);
+                                    }
+                                    schloss := TouchArea {
+                                        clicked => { root.objekt-umschalten(eintrag.index, "sperren"); }
+                                    }
+                                }
+                                Rectangle {
+                                    x: parent.width - 30px;
+                                    y: 3px;
+                                    width: 24px;
+                                    height: 22px;
+                                    border-radius: 3px;
+                                    background: weg.pressed ? Palette.foreground.transparentize(0.8)
+                                        : weg.has-hover ? Palette.foreground.transparentize(0.88) : transparent;
+                                    Image {
+                                        source: @image-url("symbole/loeschen.svg");
+                                        width: 15px;
+                                        height: 15px;
+                                        colorize: weg.has-hover ? #d1242f : Palette.foreground.transparentize(ueber || gewaehlt ? 0.25 : 0.7);
+                                    }
+                                    weg := TouchArea {
+                                        clicked => { root.objekt-loeschen(eintrag.index); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ================= Statuszeile =================
+        Rectangle {
+            height: 28px;
+            background: Palette.alternate-background;
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Palette.border;
+            }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 12px;
+                Text {
+                    text: root.status;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    color: Palette.foreground;
+                }
+                if root.fortschritt >= 0: VerticalLayout {
+                    alignment: center;
+                    ProgressIndicator {
+                        width: 200px;
+                        height: 6px;
+                        progress: root.fortschritt;
+                    }
+                }
+                // Verbindung: Punkt + Art/Ziel + Zustand, Klick öffnet den Reiter „Einstellungen“
+                Rectangle {
+                    HorizontalLayout {
+                        spacing: 6px;
+                        VerticalLayout {
+                            alignment: center;
+                            Zustandspunkt { stufe: root.verbindung-stufe; }
+                        }
+                        Text {
+                            text: root.verbindung-ziel + " – " + root.verbindung-text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            max-width: 660px;
+                            color: Palette.foreground;
+                        }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.reiter = 4; }
+                    }
+                }
+                Rectangle {
+                    width: 1px;
+                    background: Palette.border;
+                }
+                Text {
+                    text: root.format-text;
+                    vertical-alignment: center;
+                    color: Palette.foreground.transparentize(0.35);
+                }
+            }
+        }
+    }
+
+    verwerfen-frage := PopupWindow {
+        x: (root.width - 420px) / 2;
+        y: 140px;
+        width: 420px;
+        height: 160px;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Rectangle {
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: #00000050;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Text {
+                    text: "Ungespeicherte Änderungen";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                }
+                Text {
+                    text: root.verwerfen-aktion == "beenden"
+                        ? "Das Etikett wurde seit dem letzten Speichern geändert. Trotzdem beenden?"
+                        : "Das Etikett wurde seit dem letzten Speichern geändert. Änderungen verwerfen?";
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                    color: Palette.foreground;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button {
+                        text: "Abbrechen";
+                        clicked => { verwerfen-frage.close(); }
+                    }
+                    Button {
+                        text: "Speichern";
+                        clicked => {
+                            verwerfen-frage.close();
+                            root.speichern();
+                        }
+                    }
+                    Button {
+                        text: root.verwerfen-aktion == "beenden" ? "Beenden" : "Verwerfen";
+                        primary: true;
+                        clicked => {
+                            verwerfen-frage.close();
+                            root.verwerfen(root.verwerfen-aktion);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    loeschen-frage := PopupWindow {
+        x: (root.width - 380px) / 2;
+        y: 140px;
+        width: 380px;
+        height: 150px;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Rectangle {
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: #00000050;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Text {
+                    text: "Vorlage löschen?";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                }
+                Text {
+                    text: "„\{root.vorlage-titel}“ wird endgültig gelöscht.";
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                    color: Palette.foreground;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button {
+                        text: "Abbrechen";
+                        clicked => { loeschen-frage.close(); }
+                    }
+                    Button {
+                        text: "Löschen";
+                        primary: true;
+                        clicked => {
+                            loeschen-frage.close();
+                            root.vorlage-loeschen();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    serie-frage := PopupWindow {
+        x: (root.width - 400px) / 2;
+        y: 140px;
+        width: 400px;
+        height: 160px;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Rectangle {
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: #00000050;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Text {
+                    text: "Seriendruck starten?";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                }
+                Text {
+                    text: "\{root.serie-gewaehlt} Datensätze, zusammen \{root.serie-etiketten} Etiketten. Abbrechen ist zwischen zwei Datensätzen möglich.";
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                    color: Palette.foreground;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button {
+                        text: "Abbrechen";
+                        clicked => { serie-frage.close(); }
+                    }
+                    Button {
+                        text: "Drucken";
+                        primary: true;
+                        clicked => {
+                            serie-frage.close();
+                            root.serie-drucken();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    info := PopupWindow {
+        x: (root.width - 440px) / 2;
+        y: 110px;
+        width: 440px;
+        height: 400px;
+        Rectangle {
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: #00000050;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+                Text {
+                    text: "Labelstudio 0.1";
+                    font-size: 20px;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                }
+                Text {
+                    text: "Etiketten gestalten und direkt drucken.\nDrucker: Phomemo D530 Pro, NIIMBOT B1, Brother PT-P300BT und Clabel S1 – über Bluetooth, USB oder Netzwerk.\nSchrift: DejaVu Sans (Bitstream-Vera-Lizenz).";
+                    wrap: word-wrap;
+                    color: Palette.foreground;
+                }
+                AboutSlint { }
+            }
+        }
+    }
+}

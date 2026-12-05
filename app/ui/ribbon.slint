@@ -1,0 +1,154 @@
+// Ribbon-Bausteine im Stil von Office: Registerkarten, Gruppen, große und kleine Schaltflächen.
+// Farben kommen aus der Palette des Stils (Fluent), damit Hell- und Dunkelmodus passen.
+
+import { Palette } from "std-widgets.slint";
+
+// Registerkarte oben im Ribbon
+export component RibbonReiter inherits Rectangle {
+    in property <string> text;
+    in property <bool> gewaehlt;
+    callback geklickt();
+
+    height: 32px;
+    width: beschriftung.preferred-width + 28px;
+    background: bereich.has-hover && !root.gewaehlt ? Palette.foreground.transparentize(0.94) : transparent;
+    border-radius: 4px;
+
+    beschriftung := Text {
+        text: root.text;
+        font-size: 13px;
+        font-weight: root.gewaehlt ? 600 : 400;
+        color: root.gewaehlt ? Palette.accent-background : Palette.foreground;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+
+    Rectangle {
+        y: parent.height - 3px;
+        height: 3px;
+        width: root.gewaehlt ? beschriftung.preferred-width : 0px;
+        x: (parent.width - self.width) / 2;
+        border-radius: 1.5px;
+        background: Palette.accent-background;
+        animate width { duration: 150ms; easing: ease-out; }
+    }
+
+    bereich := TouchArea {
+        clicked => { root.geklickt(); }
+    }
+}
+
+// Große Schaltfläche: Symbol oben, Beschriftung darunter
+export component GrosserKnopf inherits Rectangle {
+    in property <image> symbol;
+    in property <string> text;
+    in property <bool> aktiv: true;
+    // eingerastet (z. B. gewählte Lage)
+    in property <bool> gewaehlt;
+    callback geklickt();
+
+    width: max(64px, beschriftung.preferred-width + 14px);
+    height: 70px;
+    border-radius: 4px;
+    background: root.gewaehlt ? Palette.accent-background.transparentize(0.75)
+        : !root.aktiv ? transparent
+        : bereich.pressed ? Palette.foreground.transparentize(0.85)
+        : bereich.has-hover ? Palette.foreground.transparentize(0.92) : transparent;
+
+    VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 4px;
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 4px;
+        alignment: start;
+        // Volle Breite, Symbol darin mittig gezeichnet – so steht es genau über der Beschriftung
+        Image {
+            source: root.symbol;
+            height: 30px;
+            colorize: root.aktiv ? Palette.foreground : Palette.foreground.transparentize(0.6);
+            image-fit: contain;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        beschriftung := Text {
+            text: root.text;
+            font-size: 12px;
+            color: root.aktiv ? Palette.foreground : Palette.foreground.transparentize(0.6);
+            horizontal-alignment: center;
+        }
+    }
+
+    bereich := TouchArea {
+        enabled: root.aktiv;
+        clicked => { root.geklickt(); }
+    }
+}
+
+// Kleine Schaltfläche: Symbol links, Text rechts (drei übereinander passen in eine Gruppe)
+export component KleinerKnopf inherits Rectangle {
+    in property <image> symbol;
+    in property <string> text;
+    in property <bool> aktiv: true;
+    callback geklickt();
+
+    height: 22px;
+    width: zeile.preferred-width + 12px;
+    border-radius: 3px;
+    background: !root.aktiv ? transparent
+        : bereich.pressed ? Palette.foreground.transparentize(0.85)
+        : bereich.has-hover ? Palette.foreground.transparentize(0.92) : transparent;
+
+    zeile := HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 6px;
+        spacing: 6px;
+        // Volle Höhe, Symbol darin senkrecht mittig
+        Image {
+            source: root.symbol;
+            width: 16px;
+            colorize: root.aktiv ? Palette.foreground : Palette.foreground.transparentize(0.6);
+            image-fit: contain;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.text;
+            font-size: 12px;
+            vertical-alignment: center;
+            color: root.aktiv ? Palette.foreground : Palette.foreground.transparentize(0.6);
+        }
+    }
+
+    bereich := TouchArea {
+        enabled: root.aktiv;
+        clicked => { root.geklickt(); }
+    }
+}
+
+// Gruppe mit Titel unten, wie „Zwischenablage“ oder „Schriftart“ in Office
+export component RibbonGruppe inherits VerticalLayout {
+    in property <string> titel;
+    padding-left: 6px;
+    padding-right: 6px;
+    spacing: 2px;
+
+    HorizontalLayout {
+        spacing: 2px;
+        alignment: start;
+        vertical-stretch: 1;
+        @children
+    }
+    Text {
+        text: root.titel;
+        font-size: 11px;
+        color: Palette.foreground.transparentize(0.4);
+        horizontal-alignment: center;
+    }
+}
+
+// Senkrechte Trennlinie zwischen Gruppen
+export component RibbonTrenner inherits Rectangle {
+    width: 1px;
+    background: Palette.border;
+}
