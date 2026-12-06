@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use labelstudio_kern::qrdaten;
+use needalabel_kern::qrdaten;
 
 #[test]
 fn inhalte_wie_niimdesk() {

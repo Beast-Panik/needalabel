@@ -1088,7 +1088,7 @@ impl<M: Fn(Meldung)> Lauf<M> {
         let g = if gehalten { self.bt.as_mut() } else { kurz.as_mut() }.expect("Verbindung vorhanden");
         let Gehalten::Clabel(c) = g else { return Err("Falsche Verbindungsart für diesen Drucker".into()) };
         let mut fehler = None;
-        // Papierart des Druckers wie in Labelstudio gewählt (die Hersteller-App macht es ebenso)
+        // Papierart des Druckers wie in needalabel gewählt (die Hersteller-App macht es ebenso)
         let gewuenscht = clabel::papierart_wert(p.etikettenart);
         let mut hinweis = String::new();
         match c.papierart() {

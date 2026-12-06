@@ -1,0 +1,2741 @@
+// needalabel fürs Handy: Startseite mit Etiketten (Entwurf B) und Arbeitsfläche (Entwurf A).
+// Dunkel wie die Desktop-Fassung, Akzent Orange, alles mit Fingern bedienbar (≥ 44 px).
+
+import { LineEdit, TextEdit, ComboBox, AboutSlint } from "std-widgets.slint";
+
+// Ein Feld der QR-Eingabemaske (Rust baut die Liste je nach Inhaltstyp, wie in der Desktop-Fassung)
+export struct QrFeld {
+    beschriftung: string,
+    // 0 Zeile, 1 mehrzeilig, 2 Passwort, 3 Auswahl, 4 Haken, 5 Zeitpunkt, 6 Tabellenwert
+    art: int,
+    wert: string,
+    platzhalter: string,
+    auswahl: [string],
+    auswahl-index: int,
+}
+
+export struct DruckerZeile {
+    name: string,
+    text: string,
+    stufe: int,
+    gewaehlt: bool,
+}
+
+export struct Geraet {
+    name: string,
+    adresse: string,
+}
+
+// Zeile der Objektliste (von vorn nach hinten); `index` ist die Stelle im Etikett
+export struct ObjektZeile {
+    index: int,
+    name: string,
+    ausgeblendet: bool,
+    gesperrt: bool,
+}
+
+// Eigene Vorlage (ganzes Etikett mit Objekten) im Format-Blatt
+// Eine Zeile der eingelesenen Tabelle im Seriendruck (wie in der Desktop-Fassung)
+export struct Datenzeile {
+    gewaehlt: bool,
+    waehlbar: bool,
+    zeile: string,
+    // wie Zustandspunkt: 2 in Ordnung, 3 Warnung, 4 Fehler, 0 übersprungen
+    stufe: int,
+    status: string,
+    werte: string,
+    anzahl: string,
+    meldung: string,
+}
+
+export struct VorlageZeile {
+    name: string,
+    info: string,
+}
+
+export struct Kachel {
+    name: string,
+    info: string,
+    bild: image,
+}
+
+// Abzeichen im Stil von shields.io (Info-Seite): grauer Name links, farbiger Wert rechts
+export struct Abzeichen {
+    links: string,
+    rechts: string,
+    farbe: color,
+    schrift: color,
+}
+
+// Eine Zeile der Info-Seite (Drucker, Quelle oder Bibliothek); `url` leer = nicht antippbar
+export struct InfoEintrag {
+    name: string,
+    beschreibung: string,
+    abzeichen: [Abzeichen],
+    url: string,
+}
+
+global Farben {
+    out property <color> grund: #1e1e1e;
+    out property <color> leiste: #252525;
+    out property <color> flaeche: #333333;
+    out property <color> feld: #2e2e2e;
+    out property <color> karte: #2a2a2a;
+    out property <color> linie: #3d3d3d;
+    out property <color> text: #ededed;
+    out property <color> text2: #b4b4b4;
+    out property <color> akzent: #f08a3c;
+    out property <color> akzent-blass: #f08a3c38;
+    out property <color> akzent-text: #f4a46a;
+    out property <color> auf-akzent: #1a1a1a;
+    out property <color> rot: #ff7b72;
+
+    public pure function stufe(s: int) -> color {
+        if s == 2 { return #3fb950; }
+        if s == 3 { return #d29922; }
+        if s == 4 { return #f85149; }
+        if s == 1 { return #3b82f6; }
+        return #8c8c8c;
+    }
+}
+
+// Symbole der Desktop-Fassung (24er-Raster, Strich), eingefärbt
+component Symbol inherits Image {
+    in property <color> farbe: Farben.text;
+    colorize: farbe;
+    width: 24px;
+    height: 24px;
+    image-fit: contain;
+}
+
+// Drei Punkte („mehr“)
+component Punkte inherits HorizontalLayout {
+    in property <color> farbe: Farben.text;
+    alignment: center;
+    spacing: 4px;
+    for i in 3: VerticalLayout {
+        alignment: center;
+        Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: root.farbe; }
+    }
+}
+
+// Einfache Linienzeichen (Pfeile, Plus, Minus) im 24er-Raster
+component Strich inherits Path {
+    in property <color> farbe: Farben.text;
+    stroke: farbe;
+    stroke-width: 2px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: transparent;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    width: 22px;
+    height: 22px;
+}
+
+component Knopf inherits Rectangle {
+    in property <bool> aktiv: true;
+    callback geklickt;
+    width: 44px;
+    height: 44px;
+    border-radius: self.height / 2;
+    background: ta.pressed && aktiv ? #ffffff1c : transparent;
+    opacity: aktiv ? 1 : 0.4;
+    ta := TouchArea {
+        enabled: aktiv;
+        clicked => { root.geklickt(); }
+    }
+    @children
+}
+
+// Großer Knopf mit Text (Akzent oder Umriss)
+component Schaltflaeche inherits Rectangle {
+    in property <string> text;
+    in property <bool> haupt: true;
+    in property <bool> aktiv: true;
+    callback geklickt;
+    height: 52px;
+    border-radius: self.height / 2;
+    background: haupt ? (ta.pressed ? Farben.akzent.darker(15%) : Farben.akzent) : (ta.pressed ? #ffffff14 : transparent);
+    border-width: haupt ? 0 : 1px;
+    border-color: #5a5a5a;
+    opacity: aktiv ? 1 : 0.45;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 10px;
+        padding-left: 14px;
+        padding-right: 14px;
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+        Text {
+            text: root.text;
+            color: haupt ? Farben.auf-akzent : Farben.text;
+            font-size: 16px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: aktiv;
+        clicked => { root.geklickt(); }
+    }
+}
+
+// Werkzeug mit Symbol und Beschriftung (Einfügen-Leiste)
+component Werkzeug inherits Rectangle {
+    in property <string> text;
+    in property <image> symbol;
+    in property <bool> aktiv: true;
+    callback geklickt;
+    height: 60px;
+    border-radius: 10px;
+    background: ta.pressed ? #ffffff14 : transparent;
+    opacity: aktiv ? 1 : 0.4;
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: center;
+            Symbol { source: root.symbol; }
+        }
+        Text {
+            text: root.text;
+            color: Farben.text2;
+            font-size: 11px;
+            horizontal-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: aktiv;
+        clicked => { root.geklickt(); }
+    }
+}
+
+// Auswahlknopf in einer Reihe gleich breiter Knöpfe
+component Wahl inherits Rectangle {
+    in property <string> text;
+    in property <bool> gewaehlt;
+    in property <bool> aktiv: true;
+    callback geklickt;
+    height: 44px;
+    border-radius: 12px;
+    background: gewaehlt ? Farben.akzent-blass : (ta.pressed ? #3a3a3a : Farben.feld);
+    opacity: aktiv ? 1 : 0.45;
+    Text {
+        text: root.text;
+        color: gewaehlt ? Farben.akzent-text : Farben.text;
+        font-size: 14px;
+        font-weight: gewaehlt ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.aktiv;
+        clicked => { root.geklickt(); }
+    }
+}
+
+// Zahl mit Minus und Plus
+component Stufer inherits Rectangle {
+    in property <string> wert;
+    callback minus;
+    callback plus;
+    height: 48px;
+    width: 150px;
+    border-radius: 24px;
+    background: Farben.feld;
+    HorizontalLayout {
+        Knopf {
+            height: 48px;
+            width: 48px;
+            geklickt => { root.minus(); }
+            Strich { commands: "M5 12 L19 12"; }
+        }
+        Text {
+            text: root.wert;
+            color: Farben.text;
+            font-size: 16px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Knopf {
+            height: 48px;
+            width: 48px;
+            geklickt => { root.plus(); }
+            Strich { commands: "M12 5 L12 19 M5 12 L19 12"; }
+        }
+    }
+}
+
+// Zeile „Beschriftung … Stufer“
+component WertZeile inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> wert;
+    callback minus;
+    callback plus;
+    alignment: space-between;
+    Text {
+        text: root.name;
+        color: Farben.text;
+        font-size: 15px;
+        vertical-alignment: center;
+    }
+    Stufer {
+        wert: root.wert;
+        minus => { root.minus(); }
+        plus => { root.plus(); }
+    }
+}
+
+// Gewählter Drucker mit Zustand: Tippen öffnet die Druckerwahl
+component DruckerPille inherits Rectangle {
+    in property <string> name;
+    in property <string> text;
+    in property <int> stufe;
+    callback geklickt;
+    height: 44px;
+    border-radius: 22px;
+    background: ta.pressed ? #3a3a3a : Farben.feld;
+    border-width: 1px;
+    border-color: Farben.linie;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: Farben.stufe(root.stufe);
+            }
+        }
+        Text {
+            text: root.name;
+            color: Farben.text;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.text;
+            color: Farben.text2;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            Strich {
+                farbe: Farben.text2;
+                width: 18px;
+                height: 18px;
+                commands: "M6 9 L12 15 L18 9";
+            }
+        }
+    }
+    ta := TouchArea {
+        clicked => { root.geklickt(); }
+    }
+}
+
+// Zahl mit Minus und Plus; dazwischen lässt sie sich direkt eintippen (Komma oder Punkt)
+component ZahlStufer inherits Rectangle {
+    in-out property <string> wert;
+    in property <string> einheit;
+    // wird gezeigt, solange das Feld leer ist (z. B. „auto“)
+    in property <string> platzhalter;
+    callback minus;
+    callback plus;
+    callback gesetzt(string);
+    height: 48px;
+    width: 176px;
+    border-radius: 24px;
+    background: Farben.feld;
+    border-width: 1px;
+    border-color: eingabe.has-focus ? Farben.akzent : Farben.feld;
+    HorizontalLayout {
+        Knopf {
+            height: 48px;
+            width: 44px;
+            geklickt => { eingabe.clear-focus(); root.minus(); }
+            Strich { commands: "M5 12 L19 12"; }
+        }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+            eingabe := TextInput {
+                horizontal-stretch: 1;
+                text <=> root.wert;
+                input-type: decimal;
+                single-line: true;
+                color: Farben.text;
+                font-size: 16px;
+                font-weight: 600;
+                horizontal-alignment: root.einheit == "" ? center : right;
+                vertical-alignment: center;
+                edited => { root.gesetzt(self.text); }
+                accepted => { self.clear-focus(); }
+                if root.wert == "" && !self.has-focus: Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.platzhalter;
+                    color: Farben.text2;
+                    font-size: 15px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+            if root.einheit != "": Text {
+                text: root.einheit;
+                color: Farben.text2;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+        Knopf {
+            height: 48px;
+            width: 44px;
+            geklickt => { eingabe.clear-focus(); root.plus(); }
+            Strich { commands: "M12 5 L12 19 M5 12 L19 12"; }
+        }
+    }
+}
+
+// Zeile „Beschriftung … Zahl“ mit Eingabe
+component ZahlZeile inherits HorizontalLayout {
+    in property <string> name;
+    in-out property <string> wert;
+    in property <string> einheit;
+    in property <string> platzhalter;
+    callback minus;
+    callback plus;
+    callback gesetzt(string);
+    alignment: space-between;
+    spacing: 8px;
+    Text {
+        text: root.name;
+        color: Farben.text;
+        font-size: 15px;
+        vertical-alignment: center;
+    }
+    ZahlStufer {
+        wert <=> root.wert;
+        einheit: root.einheit;
+        platzhalter: root.platzhalter;
+        minus => { root.minus(); }
+        plus => { root.plus(); }
+        gesetzt(t) => { root.gesetzt(t); }
+    }
+}
+
+// Abschnittsüberschrift in einem Blatt
+component Ueberschrift inherits Text {
+    color: Farben.text2;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+}
+
+// Kachel mit Symbol (oder Linienzeichen) und Beschriftung für Aktionen
+component Aktion inherits Rectangle {
+    in property <string> text;
+    in property <image> symbol;
+    // Linienzeichen statt Symbol (24er-Raster)
+    in property <string> pfad;
+    in property <bool> aktiv: true;
+    in property <bool> gewaehlt;
+    in property <color> farbe: Farben.text;
+    callback geklickt;
+    height: 66px;
+    border-radius: 12px;
+    background: gewaehlt ? Farben.akzent-blass : (ta.pressed && aktiv ? #3a3a3a : Farben.feld);
+    opacity: aktiv ? 1 : 0.4;
+    VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+        padding-left: 2px;
+        padding-right: 2px;
+        HorizontalLayout {
+            alignment: center;
+            if root.pfad == "": Symbol { source: root.symbol; farbe: root.gewaehlt ? Farben.akzent-text : root.farbe; }
+            if root.pfad != "": Strich { commands: root.pfad; farbe: root.gewaehlt ? Farben.akzent-text : root.farbe; }
+        }
+        Text {
+            text: root.text;
+            color: root.gewaehlt ? Farben.akzent-text : Farben.text2;
+            font-size: 11px;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.aktiv;
+        clicked => { root.geklickt(); }
+    }
+}
+
+// Anfasser an der Auswahl zum Ändern der Größe (Fingerfläche größer als der Punkt)
+component Griff inherits Rectangle {
+    callback start(length, length);
+    callback zug(length, length);
+    callback ende;
+    width: 48px;
+    height: 48px;
+    Rectangle {
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: white;
+        border-width: 2px;
+        border-color: Farben.akzent;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #00000080;
+    }
+    TouchArea {
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.start(self.mouse-x, self.mouse-y);
+            } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                root.ende();
+            }
+        }
+        moved => { root.zug(self.mouse-x, self.mouse-y); }
+    }
+}
+
+// Blatt von unten über einer abgedunkelten Fläche
+// ---------------- Bausteine der Info-Seite (wie in der Desktop-Fassung) ----------------
+component Badge inherits Rectangle {
+    in property <Abzeichen> a;
+    height: 20px;
+    border-radius: 3px;
+    clip: true;
+    HorizontalLayout {
+        Rectangle {
+            background: #555555;
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                Text { text: a.links; color: #ffffff; font-size: 11px; vertical-alignment: center; }
+            }
+        }
+        Rectangle {
+            background: a.farbe;
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                Text { text: a.rechts; color: a.schrift; font-size: 11px; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+component BadgeReihe inherits HorizontalLayout {
+    in property <[Abzeichen]> liste;
+    spacing: 6px;
+    for a in liste: Badge { a: a; }
+}
+
+// Überschrift und umrandeter Kasten eines Abschnitts
+component InfoAbschnitt inherits VerticalLayout {
+    in property <string> titel;
+    spacing: 6px;
+    Text {
+        text: titel;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.6px;
+        color: Farben.text2;
+    }
+    Rectangle {
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Farben.linie;
+        background: Farben.karte;
+        clip: true;
+        VerticalLayout {
+            padding: 1px;
+            @children
+        }
+    }
+}
+
+// Name, Beschreibung und Abzeichen untereinander (auf dem Handy ist neben dem Namen kein Platz)
+component InfoZeile inherits Rectangle {
+    in property <InfoEintrag> e;
+    in property <bool> erste;
+    callback geklickt(string);
+    background: e.url != "" && bereich.pressed ? #ffffff14 : transparent;
+    bereich := TouchArea {
+        enabled: e.url != "";
+        clicked => { root.geklickt(e.url); }
+    }
+    if !erste: Rectangle {
+        y: 0;
+        x: 14px;
+        width: parent.width - 28px;
+        height: 1px;
+        background: Farben.linie;
+    }
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: e.name;
+                font-size: 15px;
+                font-weight: 600;
+                color: Farben.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if e.url != "": Strich {
+                width: 18px;
+                height: 18px;
+                farbe: Farben.text2;
+                commands: "M9 6 L15 12 L9 18";
+            }
+        }
+        if e.beschreibung != "": Text {
+            text: e.beschreibung;
+            font-size: 13px;
+            wrap: word-wrap;
+            color: Farben.text2;
+        }
+        if e.abzeichen.length > 0: HorizontalLayout {
+            alignment: start;
+            padding-top: 2px;
+            BadgeReihe { liste: e.abzeichen; }
+        }
+    }
+}
+
+// „Aus Tabelle füllen“ im Bearbeiten-Blatt (Seriendruck); gesperrt, wenn der Wert schon aus der Tabelle kommt
+component TabellenKnopf inherits Rectangle {
+    in property <bool> aus-tabelle;
+    in property <string> text: "Aus Tabelle füllen";
+    callback geklickt;
+    height: 52px;
+    Schaltflaeche {
+        width: parent.width;
+        height: parent.height;
+        haupt: false;
+        aktiv: !root.aus-tabelle;
+        text: root.aus-tabelle ? "Kommt aus der Tabelle" : root.text;
+        geklickt => { root.geklickt(); }
+        Symbol { source: @image-url("../../app/ui/symbole/tabelle_oeffnen.svg"); }
+    }
+}
+
+// Haken zum Wählen eines Datensatzes
+component Haken inherits Rectangle {
+    in property <bool> an;
+    in property <bool> aktiv: true;
+    callback geklickt;
+    width: 44px;
+    opacity: aktiv ? 1 : 0.35;
+    TouchArea {
+        enabled: root.aktiv;
+        clicked => { root.geklickt(); }
+    }
+    Rectangle {
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        border-width: 2px;
+        border-color: root.an ? Farben.akzent : #6a6a6a;
+        background: root.an ? Farben.akzent : transparent;
+        if root.an: Strich {
+            width: 18px;
+            height: 18px;
+            stroke-width: 2.5px;
+            farbe: Farben.auf-akzent;
+            commands: "M5 12.5 L10 17 L19 7";
+        }
+    }
+}
+
+component Blatt inherits Rectangle {
+    in property <string> titel;
+    in property <length> unten;
+    in property <length> hoehe-max;
+    callback schliessen;
+    background: #000000a0;
+    TouchArea {
+        clicked => { root.schliessen(); }
+    }
+    panel := Rectangle {
+        x: 0;
+        width: parent.width;
+        // Kopf + Inhalt + Ränder (8 oben, 16 unten, 12 dazwischen); was nicht passt, scrollt
+        height: min(kopf.preferred-height + koerper.preferred-height + 36px, root.hoehe-max);
+        y: parent.height - self.height - root.unten;
+        background: #232323;
+        border-top-left-radius: 24px;
+        border-top-right-radius: 24px;
+        // Klicks auf das Blatt selbst schließen es nicht
+        TouchArea { }
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+            spacing: 12px;
+            kopf := VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 36px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #555555;
+                    }
+                }
+                HorizontalLayout {
+                    Text {
+                        text: root.titel;
+                        color: Farben.text;
+                        font-size: 18px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Knopf {
+                        geklickt => { root.schliessen(); }
+                        Strich { x: 11px; y: 11px; commands: "M6 6 L18 18 M18 6 L6 18"; }
+                    }
+                }
+            }
+            flick := Flickable {
+                vertical-stretch: 1;
+                content-height: koerper.preferred-height;
+                koerper := VerticalLayout {
+                    width: flick.width;
+                    spacing: 12px;
+                    @children
+                }
+            }
+        }
+    }
+}
+
+export component Handyfenster inherits Window {
+    title: "needalabel";
+    preferred-width: 390px;
+    preferred-height: 844px;
+    background: Farben.grund;
+    default-font-size: 14px;
+
+    // 0 = Startseite, 1 = Arbeitsfläche, 2 = Info
+    in-out property <int> seite: 0;
+    // 0 = kein Blatt, 1 = Drucker, 2 = Objekt bearbeiten, 3 = Format, 4 = Objektliste,
+    // 5 = Etikett (Raster, Datei …), 6 = Aktionen für das gewählte Objekt, 7 = Seriendruck
+    in-out property <int> blatt: 0;
+
+    in property <string> titel: "Etikett";
+    in property <string> format-text;
+    in property <bool> kann-zurueck;
+
+    in property <string> drucker-name: "Clabel S1";
+    in property <string> drucker-text: "nicht verbunden";
+    in property <int> drucker-stufe: 0;
+    in property <[DruckerZeile]> drucker;
+    in property <[Geraet]> geraete;
+    in property <bool> sucht;
+    in property <string> geraet-text;
+    in property <string> such-text;
+    in property <bool> verbunden;
+    in property <bool> bluetooth-le;
+    // Anschluss: Bluetooth oder (D530 Pro) Netzwerk
+    in property <bool> netz-moeglich;
+    in property <bool> anschluss-netz;
+    in-out property <string> netz-adresse;
+    in-out property <string> netz-port;
+    // Druckwerte und Gerät wie in den Einstellungen am Rechner
+    in property <int> dichte;
+    in property <[string]> etikettenarten;
+    in property <int> etikettenart;
+    in-out property <string> druck-versatz;
+    in property <bool> ist-band;
+    in-out property <string> band-rand;
+    // 0 Ende zum Abtrennen, 1 Kettendruck
+    in property <int> band-ende;
+    in property <bool> band-schnittmarken;
+    in property <bool> beim-start-verbinden;
+    in property <bool> auto-aus-zeigen;
+    in property <int> auto-aus: -1;
+    // Daten des verbundenen Druckers (zwei Zeilen) und „Größe merken“
+    in property <string> drucker-daten;
+    in property <bool> rolle-merken-zeigen;
+    in property <string> rolle-merken-text;
+    callback druckwert(string, int);
+    callback druckzahl(string, string);
+    callback anschluss-setzen(int);
+    callback netz-gesetzt();
+    callback auto-aus-waehlen(int);
+    callback status-abfragen();
+    callback rolle-merken();
+
+    in property <image> vorschau;
+    in property <float> bild-breite-mm: 50;
+    in property <float> bild-hoehe-mm: 30;
+    in property <bool> hat-auswahl;
+    in property <float> auswahl-x;
+    in property <float> auswahl-y;
+    in property <float> auswahl-b;
+    in property <float> auswahl-h;
+    // Beim Ziehen: das Objekt als fertiges Bild, die Oberfläche verschiebt bzw. streckt es nur
+    in property <image> zug-bild;
+    in property <bool> zug-aktiv;
+    in property <string> auswahl-art;
+    in property <int> auswahl-index: -1;
+    in property <bool> auswahl-gesperrt;
+    // Name in der Objektliste (eigener oder beschreibender)
+    in property <string> auswahl-name;
+    in property <[ObjektZeile]> objekte;
+    // Kopiertes Objekt liegt bereit
+    in property <bool> ablage-voll;
+
+    // Magnetisches Raster (Linien in mm über der Etikettfläche)
+    in property <bool> raster-an;
+    in property <int> raster-index: 1;
+    in property <string> raster-fein;
+    in property <string> raster-grob;
+    in property <float> raster-breite: 50;
+    in property <float> raster-hoehe: 30;
+
+    // Zahlenfelder zeigen nur die Zahl („12,5“), die Einheit steht daneben
+    in-out property <string> bearb-text;
+    in-out property <string> bearb-inhalt;
+    in-out property <string> bearb-groesse;
+    in property <bool> bearb-fett;
+    in property <int> bearb-ausrichtung;
+    in property <string> bearb-drehung;
+    in-out property <string> bearb-x;
+    in-out property <string> bearb-y;
+    in-out property <string> bearb-breite;
+    in-out property <string> bearb-hoehe;
+    in-out property <string> bearb-staerke;
+    in-out property <string> bearb-grau;
+    // Text in fester Feldgröße: Verhalten bei zu langem Inhalt, kleinste Schrift
+    in property <bool> bearb-kasten;
+    in property <int> bearb-anpassen;
+    in-out property <string> bearb-min;
+    in-out property <string> bearb-name;
+    in property <bool> bearb-ausgeblendet;
+    in property <bool> bearb-gesperrt;
+    // Lesbarkeit, Passen, Tabellenspalten (wie die Hinweise am Rechner)
+    in property <string> bearb-hinweis;
+    // Hauptwert kommt schon aus der Tabelle (sperrt „Aus Tabelle füllen“)
+    in property <bool> bearb-aus-tabelle;
+    // Bild oder PDF
+    in property <string> bild-quelle;
+    in property <int> bild-seiten;
+    in property <int> bild-seite: 1;
+    in property <int> bild-darstellung;
+    in property <bool> bild-seitenverhaeltnis: true;
+    in property <bool> bild-original;
+    in-out property <string> bild-massstab;
+    in property <int> bearb-codeart;
+    in property <int> bearb-fehler;
+    // QR-Inhaltstypen und Eingabemaske des gewählten Typs
+    in property <[string]> qr-typen;
+    in-out property <int> qr-typ-index;
+    in property <[QrFeld]> qr-felder;
+    in property <string> qr-typ-hinweis;
+    // Fehlerkorrektur vom Typ vorgeschrieben (GiroCode)
+    in property <bool> qr-fk-fest;
+    in property <string> qr-meldung;
+    in property <bool> qr-meldung-fehler;
+    in property <bool> bearb-klartext;
+
+    in property <[string]> formate;
+    in property <int> format-index: -1;
+    in property <bool> format-quer;
+    // 0 hoch, 1 quer (linker Rand zuerst), 2 quer (rechter Rand zuerst)
+    in property <int> format-lage;
+    in property <bool> format-band;
+    in-out property <string> format-b;
+    in-out property <string> format-h;
+    in-out property <string> format-luecke;
+    in property <[VorlageZeile]> vorlagen;
+    // Rückfrage vor dem Löschen einer Vorlage (−1 = keine)
+    in-out property <int> vorlage-loeschen-index: -1;
+    in-out property <string> vorlage-name;
+
+    in property <[Kachel]> etiketten;
+
+    // Seriendruck
+    in property <bool> hat-spalten;
+    in property <string> spalten-info;
+    // Tabelle oder zuletzt erstellte Vorlage lässt sich im Tabellenprogramm öffnen
+    in property <bool> tabelle-bearbeitbar;
+    in property <bool> serie-geladen;
+    in property <string> serie-datei;
+    in property <string> serie-info;
+    in property <[Datenzeile]> datenzeilen;
+    in property <int> datenzeile-aktiv: -1;
+    in property <int> serie-druckbar;
+    in property <int> serie-gewaehlt;
+    in property <int> serie-etiketten;
+    in property <bool> serie-laeuft;
+    in-out property <int> test-anzahl: 1;
+    // Rückfrage vor dem Seriendruck
+    in-out property <bool> serie-frage;
+    in property <image> serie-bild;
+    in property <string> serie-bild-text;
+    in property <string> fortschritt-text;
+    callback serie-oeffnen();
+    callback vorlage-erstellen();
+    callback tabelle-oeffnen();
+    callback tabelle-neu-laden();
+    callback tabelle-bearbeiten();
+    callback serie-auswahl(int);
+    callback datenzeile-umschalten(int);
+    callback datenzeile-zeigen(int);
+    callback serie-testdruck();
+    callback serie-drucken();
+    callback serie-abbrechen();
+
+    // Info-Seite (setzt Rust beim Start)
+    in property <[Abzeichen]> info-abzeichen;
+    in property <[InfoEintrag]> info-drucker;
+    in property <[InfoEintrag]> info-quellen;
+    in property <[InfoEintrag]> info-bibliotheken;
+    callback link-oeffnen(string);
+
+    in property <int> anzahl: 1;
+    in property <bool> druckt;
+    in property <float> fortschritt: -1;
+    in-out property <string> status;
+
+    callback neu();
+    callback etikett-oeffnen(int);
+    callback etikett-loeschen(int);
+    callback zurueck();
+    callback rueckgaengig();
+
+    callback zug-start(float, float);
+    callback zug(float, float);
+    callback zug-ende();
+    callback doppeltipp(float, float);
+
+    callback einfuegen(string);
+    // Dateiauswahl: „bild“ (neues Objekt), „bild_ersetzen“, „bild_etikett“ (neues Etikett)
+    callback datei-waehlen(string);
+    callback bearbeiten();
+    callback drehen();
+    callback duplizieren();
+    callback loeschen();
+    // Aktionen mit den Kennwörtern der Desktop-Fassung (kopieren, vorn, mitte_beide, sperren …)
+    callback aktion(string);
+    callback aktionen-oeffnen();
+    callback objekte-oeffnen();
+    callback menue-oeffnen();
+    // Objektliste: wählen, „ausblenden“ / „sperren“ umschalten, nach vorn (+1) oder hinten (−1)
+    callback objekt-waehlen(int);
+    callback objekt-schalten(int, string);
+    callback objekt-schieben(int, int);
+    // Anfasser: Nummer (0 oben links, im Uhrzeigersinn), Position in mm
+    callback griff-start(int, float, float);
+    callback griff-zug(float, float);
+    callback griff-ende();
+    // Zwei Finger: Größe ändern (Mitte der Geste in mm, dann der Faktor seit Beginn)
+    callback geste-start(float, float);
+    callback geste(float);
+    callback geste-ende();
+    callback raster-umschalten();
+    callback raster-weite(int);
+
+    callback text-geaendert(string);
+    callback inhalt-geaendert(string);
+    callback name-geaendert(string);
+    callback wert-aendern(string, int);
+    // eingetippter Wert eines Zahlenfelds
+    callback zahl-gesetzt(string, string);
+    callback schalter(string);
+    callback ausrichtung-setzen(int);
+    callback anpassen-setzen(int);
+    callback codeart-setzen(int);
+    callback fehler-setzen(int);
+    callback qr-typ-gewaehlt(int);
+    // Index, Wert, roh (Texteingabe) oder Index der Auswahl
+    callback qr-feld-geaendert(int, string, bool);
+
+    callback anzahl-aendern(int);
+    callback drucken();
+
+    callback drucker-oeffnen();
+    callback drucker-waehlen(int);
+    callback suchen();
+    callback geraet-waehlen(int);
+    callback verbinden();
+    callback trennen();
+    callback testetikett();
+
+    callback format-oeffnen();
+    callback format-waehlen(int);
+    callback lage-umlegen();
+    callback drehrichtung-tauschen();
+    callback format-uebernehmen();
+    // Schritt in einem Feld des eigenen Formats („b“, „h“, „luecke“)
+    callback format-wert(string, int);
+    callback vorlage-laden(int);
+    callback vorlage-loeschen(int);
+    callback vorlage-speichern();
+    // Etikett als Datei sichern bzw. aus einer Datei öffnen (Dateiauswahl des Systems)
+    callback datei-speichern();
+
+    callback blatt-schliessen();
+
+    property <length> rand-oben: root.safe-area-insets.top;
+    property <length> rand-unten: max(root.safe-area-insets.bottom, 0px);
+    property <length> tastatur: root.virtual-keyboard-size.height > 0 ? root.height - root.virtual-keyboard-position.y : 0px;
+
+    // ---------------- Startseite ----------------
+    if root.seite == 0: VerticalLayout {
+        padding-top: root.rand-oben;
+        Rectangle {
+            height: 56px;
+            background: Farben.leiste;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 4px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                Text {
+                    text: "needalabel";
+                    color: Farben.akzent;
+                    font-size: 20px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Knopf {
+                    geklickt => { root.seite = 2; }
+                    Symbol { x: 10px; y: 10px; source: @image-url("../../app/ui/symbole/info.svg"); }
+                }
+                Knopf {
+                    geklickt => { root.drucker-oeffnen(); }
+                    Symbol { x: 10px; y: 10px; source: @image-url("../../app/ui/symbole/einstellungen.svg"); }
+                }
+            }
+        }
+        Rectangle {
+            background: Farben.leiste;
+            height: 61px;
+            DruckerPille {
+                x: 12px;
+                y: 8px;
+                width: parent.width - 24px;
+                name: root.drucker-name;
+                text: root.drucker-text;
+                stufe: root.drucker-stufe;
+                geklickt => { root.drucker-oeffnen(); }
+            }
+        }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: start-inhalt.preferred-height;
+            start-inhalt := VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        height: 92px;
+                        border-radius: 16px;
+                        background: ta-neu.pressed ? Farben.akzent.darker(15%) : Farben.akzent;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                alignment: center;
+                                Symbol { farbe: Farben.auf-akzent; width: 28px; height: 28px; source: @image-url("../../app/ui/symbole/neu.svg"); }
+                            }
+                            Text { text: "Neues Etikett"; color: Farben.auf-akzent; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
+                        }
+                        ta-neu := TouchArea { clicked => { root.neu(); } }
+                    }
+                    Rectangle {
+                        height: 92px;
+                        border-radius: 16px;
+                        background: ta-test.pressed ? #3a3a3a : Farben.karte;
+                        border-width: 1px;
+                        border-color: Farben.linie;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                alignment: center;
+                                Symbol { width: 28px; height: 28px; source: @image-url("../../app/ui/symbole/testetikett.svg"); }
+                            }
+                            Text { text: "Testetikett"; color: Farben.text; font-size: 13px; font-weight: 600; horizontal-alignment: center; }
+                        }
+                        ta-test := TouchArea { clicked => { root.testetikett(); } }
+                    }
+                    Rectangle {
+                        height: 92px;
+                        border-radius: 16px;
+                        background: ta-bild.pressed ? #3a3a3a : Farben.karte;
+                        border-width: 1px;
+                        border-color: Farben.linie;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                alignment: center;
+                                Symbol { width: 28px; height: 28px; source: @image-url("../../app/ui/symbole/bild.svg"); }
+                            }
+                            Text { text: "PDF oder Bild"; color: Farben.text; font-size: 13px; font-weight: 600; horizontal-alignment: center; }
+                        }
+                        ta-bild := TouchArea { clicked => { root.datei-waehlen("bild_etikett"); } }
+                    }
+                }
+                HorizontalLayout {
+                    Text {
+                        text: "Meine Etiketten";
+                        color: Farben.text;
+                        font-size: 16px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Rectangle {
+                        width: oeffnen-text.preferred-width + 48px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: ta-oeffnen.pressed ? #3a3a3a : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 12px;
+                            spacing: 6px;
+                            VerticalLayout {
+                                alignment: center;
+                                Symbol { width: 20px; height: 20px; farbe: Farben.akzent-text; source: @image-url("../../app/ui/symbole/oeffnen.svg"); }
+                            }
+                            oeffnen-text := Text { text: "Datei öffnen"; color: Farben.akzent-text; font-size: 14px; vertical-alignment: center; }
+                        }
+                        ta-oeffnen := TouchArea { clicked => { root.datei-waehlen("oeffnen"); } }
+                    }
+                }
+                if root.etiketten.length == 0: Text {
+                    text: "Noch keine gespeichert. Gestaltete Etiketten landen hier von selbst.";
+                    color: Farben.text2;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+                for k[i] in root.etiketten: Rectangle {
+                    height: 76px;
+                    border-radius: 14px;
+                    background: ta-k.pressed ? #333333 : Farben.karte;
+                    ta-k := TouchArea { clicked => { root.etikett-oeffnen(i); } }
+                    HorizontalLayout {
+                        padding: 10px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 92px;
+                            background: #353535;
+                            border-radius: 8px;
+                            Image {
+                                source: k.bild;
+                                width: parent.width - 12px;
+                                height: parent.height - 8px;
+                                image-fit: contain;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: k.name; color: Farben.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                            Text { text: k.info; color: Farben.text2; font-size: 12px; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Knopf {
+                                geklickt => { root.etikett-loeschen(i); }
+                                Symbol { x: 10px; y: 10px; farbe: Farben.text2; source: @image-url("../../app/ui/symbole/loeschen.svg"); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------- Info ----------------
+    // Von der Startseite aus erreichbar. AboutSlint muss bleiben (Bedingung der Slint-Gratislizenz),
+    // steht aber klein am Ende der Bibliotheken.
+    if root.seite == 2: VerticalLayout {
+        padding-top: root.rand-oben;
+        Rectangle {
+            height: 56px;
+            background: Farben.leiste;
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 2px;
+                Knopf {
+                    geklickt => { root.seite = 0; }
+                    Strich { x: 11px; y: 11px; commands: "M19 12 L5 12 M11 6 L5 12 L11 18"; }
+                }
+                Text {
+                    text: "Info";
+                    color: Farben.text;
+                    font-size: 17px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        info-flick := Flickable {
+            vertical-stretch: 1;
+            content-height: info-inhalt.preferred-height;
+            info-inhalt := VerticalLayout {
+                width: info-flick.width;
+                padding: 16px;
+                padding-bottom: 16px + root.rand-unten;
+                spacing: 18px;
+                // ---- Kopf
+                VerticalLayout {
+                    padding-top: 8px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../../app/symbol/needalabel.png");
+                            width: 64px;
+                            height: 64px;
+                        }
+                    }
+                    Text {
+                        text: "needalabel";
+                        font-size: 24px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        color: Farben.text;
+                    }
+                    Text {
+                        text: "Etiketten gestalten und direkt drucken";
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                        color: Farben.text2;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        padding-top: 4px;
+                        BadgeReihe { liste: root.info-abzeichen; }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        Text { text: "© 2026"; font-size: 14px; color: Farben.text2; }
+                        Text {
+                            text: "needanapp.de";
+                            font-size: 14px;
+                            color: Farben.akzent-text;
+                            // etwas größer als der Text, damit er sich mit dem Finger treffen lässt
+                            TouchArea {
+                                x: -8px;
+                                y: -10px;
+                                width: parent.width + 16px;
+                                height: parent.height + 20px;
+                                clicked => { root.link-oeffnen("https://needanapp.de"); }
+                            }
+                        }
+                    }
+                }
+                // ---- Abschnitte
+                InfoAbschnitt {
+                    titel: "DRUCKER";
+                    for e[i] in root.info-drucker: InfoZeile {
+                        e: e;
+                        erste: i == 0;
+                        geklickt(url) => { root.link-oeffnen(url); }
+                    }
+                }
+                InfoAbschnitt {
+                    titel: "QUELLEN";
+                    for e[i] in root.info-quellen: InfoZeile {
+                        e: e;
+                        erste: i == 0;
+                        geklickt(url) => { root.link-oeffnen(url); }
+                    }
+                }
+                InfoAbschnitt {
+                    titel: "BIBLIOTHEKEN";
+                    for e[i] in root.info-bibliotheken: InfoZeile {
+                        e: e;
+                        erste: i == 0;
+                        geklickt(url) => { root.link-oeffnen(url); }
+                    }
+                    Rectangle { height: 1px; background: Farben.linie; }
+                    HorizontalLayout {
+                        alignment: center;
+                        padding: 8px;
+                        AboutSlint { width: 150px; }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------- Arbeitsfläche ----------------
+    if root.seite == 1: VerticalLayout {
+        padding-top: root.rand-oben;
+        Rectangle {
+            height: 56px;
+            background: Farben.leiste;
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 2px;
+                Knopf {
+                    geklickt => { root.zurueck(); }
+                    Strich { x: 11px; y: 11px; commands: "M19 12 L5 12 M11 6 L5 12 L11 18"; }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: root.titel; color: Farben.text; font-size: 17px; font-weight: 600; overflow: elide; }
+                        Text { text: root.format-text; color: Farben.text2; font-size: 12px; overflow: elide; }
+                    }
+                    TouchArea { clicked => { root.format-oeffnen(); } }
+                }
+                Knopf {
+                    geklickt => { root.objekte-oeffnen(); }
+                    Strich { x: 11px; y: 11px; commands: "M12 3 L21 8 L12 13 L3 8 Z M3 12.5 L12 17.5 L21 12.5 M3 17 L12 22 L21 17"; }
+                }
+                Knopf {
+                    geklickt => { root.menue-oeffnen(); }
+                    Punkte { }
+                }
+                Knopf {
+                    aktiv: root.kann-zurueck;
+                    geklickt => { root.rueckgaengig(); }
+                    Strich { x: 11px; y: 11px; commands: "M9 14 L4 9 L9 4 M4 9 L14 9 A6 6 0 0 1 14 21 L11 21"; }
+                }
+            }
+        }
+        Rectangle {
+            background: Farben.leiste;
+            height: 61px;
+            DruckerPille {
+                x: 12px;
+                y: 8px;
+                width: parent.width - 24px;
+                name: root.drucker-name;
+                text: root.drucker-text;
+                stufe: root.drucker-stufe;
+                geklickt => { root.drucker-oeffnen(); }
+            }
+        }
+        flaeche := Rectangle {
+            vertical-stretch: 1;
+            background: Farben.flaeche;
+            clip: true;
+            property <length> massstab: min((self.width - 40px) / root.bild-breite-mm, (self.height - 150px) / root.bild-hoehe-mm);
+            property <length> bx: (self.width - root.bild-breite-mm * massstab) / 2;
+            property <length> by: (self.height - root.bild-hoehe-mm * massstab) / 2 + 20px;
+
+            etikett := Rectangle {
+                x: flaeche.bx;
+                y: flaeche.by;
+                width: root.bild-breite-mm * flaeche.massstab;
+                height: root.bild-hoehe-mm * flaeche.massstab;
+                background: white;
+                border-radius: 4px;
+                drop-shadow-blur: 18px;
+                drop-shadow-color: #00000066;
+                drop-shadow-offset-y: 6px;
+                Image {
+                    source: root.vorschau;
+                    width: parent.width;
+                    height: parent.height;
+                    image-rendering: pixelated;
+                }
+                if root.raster-an: Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: root.raster-breite;
+                    viewbox-height: root.raster-hoehe;
+                    commands: root.raster-fein;
+                    stroke: #3b82f633;
+                    stroke-width: 1px;
+                    fill: transparent;
+                }
+                if root.raster-an: Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: root.raster-breite;
+                    viewbox-height: root.raster-hoehe;
+                    commands: root.raster-grob;
+                    stroke: #3b82f670;
+                    stroke-width: 1px;
+                    fill: transparent;
+                }
+                // Beim Ziehen: das Objekt als fertiges Bild (der Hintergrund ist ohne das Objekt gezeichnet)
+                if root.zug-aktiv: Rectangle {
+                    width: parent.width;
+                    height: parent.height;
+                    clip: true;
+                    Image {
+                        source: root.zug-bild;
+                        x: root.auswahl-x * flaeche.massstab;
+                        y: root.auswahl-y * flaeche.massstab;
+                        width: root.auswahl-b * flaeche.massstab;
+                        height: root.auswahl-h * flaeche.massstab;
+                        image-fit: fill;
+                        image-rendering: pixelated;
+                    }
+                }
+            }
+            if root.hat-auswahl: Rectangle {
+                x: flaeche.bx + root.auswahl-x * flaeche.massstab - 4px;
+                y: flaeche.by + root.auswahl-y * flaeche.massstab - 4px;
+                width: root.auswahl-b * flaeche.massstab + 8px;
+                height: root.auswahl-h * flaeche.massstab + 8px;
+                border-width: 2px;
+                border-color: Farben.akzent;
+                border-radius: 3px;
+            }
+            ta-flaeche := TouchArea {
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down {
+                        root.zug-start((self.mouse-x - flaeche.bx) / flaeche.massstab, (self.mouse-y - flaeche.by) / flaeche.massstab);
+                    } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                        root.zug-ende();
+                    }
+                }
+                moved => {
+                    root.zug((self.mouse-x - flaeche.bx) / flaeche.massstab, (self.mouse-y - flaeche.by) / flaeche.massstab);
+                }
+                double-clicked => {
+                    root.doppeltipp((self.mouse-x - flaeche.bx) / flaeche.massstab, (self.mouse-y - flaeche.by) / flaeche.massstab);
+                }
+            }
+            // Zwei Finger: das gewählte Objekt (sonst das unter den Fingern) vergrößern oder verkleinern.
+            // Ein Finger geht weiter an die Ziehfläche darunter.
+            ScaleRotateGestureHandler {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                started => {
+                    root.geste-start((self.center.x - flaeche.bx) / flaeche.massstab, (self.center.y - flaeche.by) / flaeche.massstab);
+                }
+                updated => { root.geste(self.scale); }
+                ended => { root.geste-ende(); }
+                cancelled => { root.geste-ende(); }
+            }
+            // Anfasser: Ecken immer, Kantenmitten nur bei genug Platz; kleine Objekte nur unten rechts
+            for nr in [0, 1, 2, 3, 4, 5, 6, 7]: Griff {
+                property <float> fx: (nr == 0 || nr == 6 || nr == 7) ? 0 : ((nr == 1 || nr == 5) ? 0.5 : 1);
+                property <float> fy: nr <= 2 ? 0 : ((nr == 3 || nr == 7) ? 0.5 : 1);
+                property <length> pb: root.auswahl-b * flaeche.massstab;
+                property <length> ph: root.auswahl-h * flaeche.massstab;
+                property <bool> klein: pb < 64px || ph < 64px;
+                visible: root.hat-auswahl && !root.auswahl-gesperrt
+                    && (nr == 4 || (!klein && (Math.mod(nr, 2) == 0 || (fx == 0.5 ? pb : ph) > 110px)));
+                x: flaeche.bx + (root.auswahl-x + fx * root.auswahl-b) * flaeche.massstab - self.width / 2;
+                y: flaeche.by + (root.auswahl-y + fy * root.auswahl-h) * flaeche.massstab - self.height / 2;
+                start(mx, my) => { root.griff-start(nr, (self.x + mx - flaeche.bx) / flaeche.massstab, (self.y + my - flaeche.by) / flaeche.massstab); }
+                zug(mx, my) => { root.griff-zug((self.x + mx - flaeche.bx) / flaeche.massstab, (self.y + my - flaeche.by) / flaeche.massstab); }
+                ende => { root.griff-ende(); }
+            }
+            // Leiste für das gewählte Objekt
+            if root.hat-auswahl: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: max(8px, flaeche.by - 66px);
+                width: leiste.preferred-width + 4px;
+                height: 50px;
+                border-radius: 25px;
+                background: Farben.karte;
+                border-width: 1px;
+                border-color: #444444;
+                drop-shadow-blur: 14px;
+                drop-shadow-color: #00000060;
+                leiste := HorizontalLayout {
+                    padding: 2px;
+                    spacing: 2px;
+                    Knopf {
+                        width: 46px; height: 46px;
+                        geklickt => { root.bearbeiten(); }
+                        Symbol { x: 11px; y: 11px; source: @image-url("../../app/ui/symbole/bearbeiten.svg"); }
+                    }
+                    Knopf {
+                        width: 46px; height: 46px;
+                        geklickt => { root.drehen(); }
+                        Symbol { x: 11px; y: 11px; source: @image-url("../../app/ui/symbole/drehrichtung.svg"); }
+                    }
+                    Knopf {
+                        width: 46px; height: 46px;
+                        geklickt => { root.duplizieren(); }
+                        Symbol { x: 11px; y: 11px; source: @image-url("../../app/ui/symbole/duplizieren.svg"); }
+                    }
+                    Knopf {
+                        width: 46px; height: 46px;
+                        geklickt => { root.aktionen-oeffnen(); }
+                        Punkte { }
+                    }
+                    Knopf {
+                        width: 46px; height: 46px;
+                        geklickt => { root.loeschen(); }
+                        Symbol { x: 11px; y: 11px; farbe: Farben.rot; source: @image-url("../../app/ui/symbole/loeschen.svg"); }
+                    }
+                }
+            }
+            Text {
+                x: 0;
+                width: parent.width;
+                y: flaeche.by + root.bild-hoehe-mm * flaeche.massstab + 14px;
+                text: root.hat-auswahl ? (root.auswahl-gesperrt ? "Gesperrt · in der Objektliste entsperren" : "Ziehen verschiebt · Punkte oder zwei Finger ändern die Größe · Doppeltipp bearbeitet") : "Objekt antippen zum Auswählen";
+                color: #c4c4c4;
+                font-size: 12px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+        }
+        Rectangle {
+            background: Farben.leiste;
+            height: 69px;
+            Rectangle { y: 0; height: 1px; background: #3a3a3a; }
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                padding-top: 6px;
+                padding-bottom: 2px;
+                Werkzeug { text: "Text"; symbol: @image-url("../../app/ui/symbole/text.svg"); geklickt => { root.einfuegen("text"); } }
+                Werkzeug { text: "Rahmen"; symbol: @image-url("../../app/ui/symbole/rahmen.svg"); geklickt => { root.einfuegen("rahmen"); } }
+                Werkzeug { text: "Fläche"; symbol: @image-url("../../app/ui/symbole/flaeche.svg"); geklickt => { root.einfuegen("flaeche"); } }
+                Werkzeug { text: "Barcode"; symbol: @image-url("../../app/ui/symbole/barcode.svg"); geklickt => { root.einfuegen("barcode"); } }
+                Werkzeug { text: "QR-Code"; symbol: @image-url("../../app/ui/symbole/qrcode.svg"); geklickt => { root.einfuegen("qr"); } }
+                Werkzeug { text: "Bild/PDF"; symbol: @image-url("../../app/ui/symbole/bild.svg"); geklickt => { root.datei-waehlen("bild"); } }
+            }
+        }
+        Rectangle {
+            background: Farben.leiste;
+            height: 76px + root.rand-unten;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 8px;
+                padding-bottom: 16px + root.rand-unten;
+                spacing: 10px;
+                Stufer {
+                    width: 140px;
+                    height: 52px;
+                    wert: root.anzahl + "×";
+                    minus => { root.anzahl-aendern(-1); }
+                    plus => { root.anzahl-aendern(1); }
+                }
+                Schaltflaeche {
+                    horizontal-stretch: 1;
+                    text: root.druckt ? (root.fortschritt >= 0 ? "Druckt … " + Math.round(root.fortschritt * 100) + " %" : "Druckt …") : "Drucken";
+                    aktiv: !root.druckt;
+                    geklickt => { root.drucken(); }
+                    Symbol { farbe: Farben.auf-akzent; source: @image-url("../../app/ui/symbole/drucken.svg"); }
+                }
+            }
+        }
+    }
+
+    // ---------------- Blatt: Drucker ----------------
+    if root.blatt == 1: Blatt {
+        titel: "Drucker";
+        unten: max(root.rand-unten, root.tastatur);
+        hoehe-max: root.height - max(root.rand-unten, root.tastatur) - root.rand-oben - 24px;
+        schliessen => { root.blatt-schliessen(); }
+        for d[i] in root.drucker: Rectangle {
+            height: 64px;
+            border-radius: 14px;
+            background: d.gewaehlt ? #f08a3c1f : (ta-d.pressed ? #333333 : Farben.karte);
+            border-width: d.gewaehlt ? 2px : 1px;
+            border-color: d.gewaehlt ? Farben.akzent : #3a3a3a;
+            ta-d := TouchArea { clicked => { root.drucker-waehlen(i); } }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 5px;
+                        background: Farben.stufe(d.stufe);
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: d.name; color: Farben.text; font-size: 15px; font-weight: 600; }
+                    Text { text: d.text; color: Farben.text2; font-size: 13px; overflow: elide; }
+                }
+            }
+        }
+        if root.netz-moeglich: HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Bluetooth"; gewaehlt: !root.anschluss-netz; geklickt => { root.anschluss-setzen(0); } }
+            Wahl { text: "Netzwerk (TCP)"; gewaehlt: root.anschluss-netz; geklickt => { root.anschluss-setzen(1); } }
+        }
+        if root.anschluss-netz: Text {
+            text: "Drucker im Netzwerk (Rohdruck über TCP, meist Port 9100):";
+            color: Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if root.anschluss-netz: HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                height: 48px;
+                horizontal-stretch: 1;
+                placeholder-text: "IP-Adresse oder Name";
+                text <=> root.netz-adresse;
+                accepted(t) => { root.netz-gesetzt(); }
+            }
+            LineEdit {
+                width: 116px;
+                height: 48px;
+                placeholder-text: "Port";
+                input-type: number;
+                text <=> root.netz-port;
+                accepted(t) => { root.netz-gesetzt(); }
+            }
+        }
+        if !root.anschluss-netz: Text {
+            text: root.bluetooth-le ? "Bluetooth-LE-Gerät" : "Bluetooth-Gerät";
+            color: Farben.text2;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        if !root.anschluss-netz: Rectangle {
+            height: 56px;
+            border-radius: 14px;
+            background: Farben.karte;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 6px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 8px;
+                Text {
+                    text: root.geraet-text;
+                    color: Farben.text;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Rectangle {
+                    width: suche-text.preferred-width + 24px;
+                    height: 44px;
+                    border-radius: 22px;
+                    background: ta-suche.pressed ? #ffffff14 : transparent;
+                    opacity: root.sucht ? 0.5 : 1;
+                    suche-text := Text {
+                        text: root.sucht ? "Sucht …" : "Suchen";
+                        color: Farben.akzent;
+                        font-size: 14px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    ta-suche := TouchArea {
+                        enabled: !root.sucht;
+                        clicked => { root.suchen(); }
+                    }
+                }
+            }
+        }
+        if !root.anschluss-netz && root.such-text != "": Text {
+            text: root.such-text;
+            color: Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        for g[i] in root.geraete: Rectangle {
+            height: 52px;
+            border-radius: 12px;
+            background: ta-g.pressed ? #333333 : Farben.feld;
+            ta-g := TouchArea { clicked => { root.geraet-waehlen(i); } }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    Symbol { farbe: #8ab4f8; source: @image-url("../../app/ui/symbole/verbinden.svg"); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: g.name; color: Farben.text; font-size: 14px; }
+                    Text { text: g.adresse; color: Farben.text2; font-size: 12px; }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Schaltflaeche {
+                horizontal-stretch: 1;
+                haupt: false;
+                text: root.verbunden ? "Trennen" : "Verbinden";
+                geklickt => {
+                    if root.verbunden { root.trennen(); } else { root.verbinden(); }
+                }
+            }
+            Schaltflaeche {
+                horizontal-stretch: 1;
+                haupt: false;
+                text: "Testetikett";
+                geklickt => { root.testetikett(); }
+            }
+        }
+
+        Ueberschrift { text: "ZUSTAND"; }
+        Text {
+            text: root.drucker-daten;
+            color: Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if root.rolle-merken-zeigen: Text {
+            text: root.rolle-merken-text;
+            color: Farben.akzent-text;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Schaltflaeche {
+                horizontal-stretch: 1;
+                haupt: false;
+                text: "Status abfragen";
+                geklickt => { root.status-abfragen(); }
+            }
+            if root.rolle-merken-zeigen: Schaltflaeche {
+                horizontal-stretch: 1;
+                haupt: false;
+                text: "Größe merken";
+                geklickt => { root.rolle-merken(); }
+            }
+        }
+
+        Ueberschrift { text: "DRUCK"; }
+        WertZeile {
+            name: "Dichte";
+            wert: root.dichte;
+            minus => { root.druckwert("dichte", -1); }
+            plus => { root.druckwert("dichte", 1); }
+        }
+        if root.etikettenarten.length > 0: HorizontalLayout {
+            spacing: 6px;
+            for a[i] in root.etikettenarten: Wahl {
+                text: a;
+                gewaehlt: i == root.etikettenart;
+                geklickt => { root.druckwert("art", i); }
+            }
+        }
+        ZahlZeile {
+            name: "Versatz";
+            einheit: "mm";
+            wert <=> root.druck-versatz;
+            minus => { root.druckwert("versatz", -1); }
+            plus => { root.druckwert("versatz", 1); }
+            gesetzt(t) => { root.druckzahl("versatz", t); }
+        }
+        Text {
+            text: "Versatz schiebt den Druck auf dem Etikett nach unten (+) oder oben (−), falls er nicht genau sitzt.";
+            color: Farben.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        if root.ist-band: ZahlZeile {
+            name: "Rand";
+            einheit: "mm";
+            wert <=> root.band-rand;
+            minus => { root.druckwert("rand", -1); }
+            plus => { root.druckwert("rand", 1); }
+            gesetzt(t) => { root.druckzahl("rand", t); }
+        }
+        if root.ist-band: HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Ende zum Abtrennen"; gewaehlt: root.band-ende == 0; geklickt => { root.druckwert("band_ende", 0); } }
+            Wahl { text: "Kettendruck"; gewaehlt: root.band-ende == 1; geklickt => { root.druckwert("band_ende", 1); } }
+        }
+        if root.ist-band: Text {
+            text: "Kettendruck spart etwa 25 mm Band: Das letzte Etikett bleibt im Drucker, bis das nächste kommt.";
+            color: Farben.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        if root.ist-band: Wahl {
+            text: "Schnittmarken zwischen den Etiketten";
+            gewaehlt: root.band-schnittmarken;
+            geklickt => { root.druckwert("schnittmarken", 0); }
+        }
+        Wahl {
+            text: "Beim Start verbinden";
+            gewaehlt: root.beim-start-verbinden;
+            geklickt => { root.druckwert("beim_start", 0); }
+        }
+        if root.auto-aus-zeigen: Ueberschrift { text: "AUTO-AUS"; }
+        if root.auto-aus-zeigen: HorizontalLayout {
+            spacing: 6px;
+            for m[i] in ["5 min", "10 min", "15 min", "30 min"]: Wahl {
+                text: m;
+                gewaehlt: i == root.auto-aus;
+                geklickt => { root.auto-aus-waehlen(i); }
+            }
+        }
+        if root.auto-aus-zeigen: Text {
+            text: "Der Drucker schaltet sich nach so langer Pause ab. Die Zeit wird im Drucker gespeichert.";
+            color: Farben.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+
+    // ---------------- Blatt: Objekt bearbeiten ----------------
+    if root.blatt == 2: Blatt {
+        titel: root.auswahl-art;
+        unten: max(root.rand-unten, root.tastatur);
+        // bei offener Tastatur nur bis knapp unter den oberen Rand
+        hoehe-max: min(root.height * 0.62, root.height - max(root.rand-unten, root.tastatur) - root.rand-oben - 16px);
+        schliessen => { root.blatt-schliessen(); }
+
+        // ---- Text
+        if root.auswahl-art == "Text": TextEdit {
+            height: 84px;
+            text <=> root.bearb-text;
+            font-size: 16px;
+            edited(t) => { root.text-geaendert(t); }
+        }
+        if root.auswahl-art == "Text": TabellenKnopf {
+            aus-tabelle: root.bearb-aus-tabelle;
+            geklickt => { root.aktion("tabelle"); }
+        }
+        if root.auswahl-art == "Text": ZahlZeile {
+            name: "Schriftgröße";
+            einheit: "pt";
+            wert <=> root.bearb-groesse;
+            minus => { root.wert-aendern("groesse", -1); }
+            plus => { root.wert-aendern("groesse", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("groesse", t); }
+        }
+        if root.auswahl-art == "Text": HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Fett"; gewaehlt: root.bearb-fett; geklickt => { root.schalter("fett"); } }
+            Wahl { text: "Links"; gewaehlt: root.bearb-ausrichtung == 0; geklickt => { root.ausrichtung-setzen(0); } }
+            Wahl { text: "Mitte"; gewaehlt: root.bearb-ausrichtung == 1; geklickt => { root.ausrichtung-setzen(1); } }
+            Wahl { text: "Rechts"; gewaehlt: root.bearb-ausrichtung == 2; geklickt => { root.ausrichtung-setzen(2); } }
+        }
+        if root.auswahl-art == "Text": Wahl {
+            text: "Feste Feldgröße";
+            gewaehlt: root.bearb-kasten;
+            geklickt => { root.schalter("kasten"); }
+        }
+        if root.auswahl-art == "Text" && root.bearb-kasten: ZahlZeile {
+            name: "Feldbreite";
+            einheit: "mm";
+            wert <=> root.bearb-breite;
+            minus => { root.wert-aendern("breite", -1); }
+            plus => { root.wert-aendern("breite", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("breite", t); }
+        }
+        if root.auswahl-art == "Text" && root.bearb-kasten: ZahlZeile {
+            name: "Feldhöhe";
+            einheit: "mm";
+            platzhalter: "auto";
+            wert <=> root.bearb-hoehe;
+            minus => { root.wert-aendern("hoehe", -1); }
+            plus => { root.wert-aendern("hoehe", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("hoehe", t); }
+        }
+        if root.auswahl-art == "Text" && root.bearb-kasten: Text {
+            text: "Zu lang";
+            color: Farben.text2;
+            font-size: 13px;
+        }
+        if root.auswahl-art == "Text" && root.bearb-kasten: HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Umbrechen, kleiner"; gewaehlt: root.bearb-anpassen == 0; geklickt => { root.anpassen-setzen(0); } }
+            Wahl { text: "Nur kleiner"; gewaehlt: root.bearb-anpassen == 1; geklickt => { root.anpassen-setzen(1); } }
+        }
+        if root.auswahl-art == "Text" && root.bearb-kasten: HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Nur umbrechen"; gewaehlt: root.bearb-anpassen == 2; geklickt => { root.anpassen-setzen(2); } }
+            Wahl { text: "Abschneiden"; gewaehlt: root.bearb-anpassen == 3; geklickt => { root.anpassen-setzen(3); } }
+        }
+        if root.auswahl-art == "Text" && root.bearb-kasten: ZahlZeile {
+            name: "Mindestens";
+            einheit: "pt";
+            wert <=> root.bearb-min;
+            minus => { root.wert-aendern("min", -1); }
+            plus => { root.wert-aendern("min", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("min", t); }
+        }
+        if root.auswahl-art == "Text" && root.bearb-kasten: Text {
+            text: "Höhe leer = Text wächst nach unten. Was trotz Umbruch und Mindestgröße nicht passt, wird mit „…“ gekürzt und vor dem Druck gemeldet.";
+            color: Farben.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+
+        // ---- Barcode
+        if root.auswahl-art == "Barcode": LineEdit {
+            height: 48px;
+            text <=> root.bearb-inhalt;
+            font-size: 16px;
+            edited(t) => { root.inhalt-geaendert(t); }
+        }
+        if root.auswahl-art == "Barcode": TabellenKnopf {
+            aus-tabelle: root.bearb-aus-tabelle;
+            geklickt => { root.aktion("tabelle"); }
+        }
+        if root.auswahl-art == "Barcode": HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Code 128"; gewaehlt: root.bearb-codeart == 0; geklickt => { root.codeart-setzen(0); } }
+            Wahl { text: "EAN-13"; gewaehlt: root.bearb-codeart == 1; geklickt => { root.codeart-setzen(1); } }
+            Wahl { text: "EAN-8"; gewaehlt: root.bearb-codeart == 2; geklickt => { root.codeart-setzen(2); } }
+            Wahl { text: "Code 39"; gewaehlt: root.bearb-codeart == 3; geklickt => { root.codeart-setzen(3); } }
+        }
+        if root.auswahl-art == "Barcode": HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Klartext darunter"; gewaehlt: root.bearb-klartext; geklickt => { root.schalter("klartext"); } }
+        }
+
+        // ---- QR-Code: Inhaltstyp und seine Felder wie in der Desktop-Fassung
+        if root.auswahl-art == "QR-Code": HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: "Inhalt";
+                color: Farben.text;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            ComboBox {
+                horizontal-stretch: 1;
+                model: root.qr-typen;
+                current-index <=> root.qr-typ-index;
+                selected(t) => { root.qr-typ-gewaehlt(self.current-index); }
+            }
+        }
+        if root.auswahl-art == "QR-Code" && root.qr-typ-hinweis != "": Text {
+            text: root.qr-typ-hinweis;
+            color: Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if root.auswahl-art == "QR-Code": VerticalLayout {
+            spacing: 12px;
+            for feld[i] in root.qr-felder: VerticalLayout {
+                spacing: 4px;
+                if feld.art != 4: Text {
+                    text: feld.beschriftung;
+                    color: Farben.text2;
+                    font-size: 13px;
+                }
+                if feld.art == 0 || feld.art == 5 || feld.art == 6: LineEdit {
+                    height: 48px;
+                    font-size: 16px;
+                    text: feld.wert;
+                    placeholder-text: feld.platzhalter;
+                    edited(t) => { root.qr-feld-geaendert(i, t, true); }
+                }
+                if feld.art == 2: LineEdit {
+                    height: 48px;
+                    font-size: 16px;
+                    input-type: password;
+                    text: feld.wert;
+                    placeholder-text: feld.platzhalter;
+                    edited(t) => { root.qr-feld-geaendert(i, t, true); }
+                }
+                if feld.art == 1: TextEdit {
+                    height: 84px;
+                    font-size: 16px;
+                    text: feld.wert;
+                    edited(t) => { root.qr-feld-geaendert(i, t, true); }
+                }
+                if feld.art == 3: ComboBox {
+                    model: feld.auswahl;
+                    current-index: feld.auswahl-index;
+                    selected(t) => { root.qr-feld-geaendert(i, "\{self.current-index}", false); }
+                }
+                if feld.art == 4: Wahl {
+                    text: feld.beschriftung;
+                    gewaehlt: feld.wert == "1";
+                    geklickt => { root.qr-feld-geaendert(i, feld.wert == "1" ? "0" : "1", false); }
+                }
+            }
+        }
+        if root.auswahl-art == "QR-Code" && root.qr-meldung != "": Text {
+            text: root.qr-meldung;
+            color: root.qr-meldung-fehler ? Farben.rot : Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if root.auswahl-art == "QR-Code": TabellenKnopf {
+            text: "Alle Felder aus Tabelle füllen";
+            aus-tabelle: root.bearb-aus-tabelle;
+            geklickt => { root.aktion("tabelle"); }
+        }
+
+        // ---- Bild oder PDF
+        if root.auswahl-art == "Bild": Text {
+            text: root.bild-quelle;
+            color: Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if root.auswahl-art == "Bild": Schaltflaeche {
+            text: "Anderes Bild oder PDF …";
+            haupt: false;
+            geklickt => { root.datei-waehlen("bild_ersetzen"); }
+            Symbol { source: @image-url("../../app/ui/symbole/bild.svg"); }
+        }
+        if root.auswahl-art == "Bild": TabellenKnopf {
+            text: "Bilddatei aus Tabelle";
+            aus-tabelle: root.bearb-aus-tabelle;
+            geklickt => { root.aktion("tabelle"); }
+        }
+        if root.auswahl-art == "Bild" && root.bild-seiten > 1: WertZeile {
+            name: "PDF-Seite";
+            wert: root.bild-seite + " von " + root.bild-seiten;
+            minus => { root.wert-aendern("seite", -1); }
+            plus => { root.wert-aendern("seite", 1); }
+        }
+        if root.auswahl-art == "Bild": Text {
+            text: "Druck";
+            color: Farben.text2;
+            font-size: 13px;
+        }
+        if root.auswahl-art == "Bild": HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Strich (Logos)"; gewaehlt: root.bild-darstellung == 1; geklickt => { root.schalter("strich"); } }
+            Wahl { text: "Graustufen (Fotos)"; gewaehlt: root.bild-darstellung == 0; geklickt => { root.schalter("graustufen"); } }
+        }
+        if root.auswahl-art == "Bild": Wahl {
+            text: "Seitenverhältnis behalten";
+            gewaehlt: root.bild-seitenverhaeltnis;
+            geklickt => { root.schalter("seitenverhaeltnis"); }
+        }
+        if root.auswahl-art == "Bild": Text {
+            text: root.bild-seitenverhaeltnis ? "Die Anfasser ändern die Größe, ohne zu verzerren." : "Die Anfasser verzerren frei.";
+            color: Farben.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+
+        // ---- Größe
+        if root.auswahl-art != "Text" && root.auswahl-art != "QR-Code": ZahlZeile {
+            name: "Breite";
+            einheit: "mm";
+            wert <=> root.bearb-breite;
+            minus => { root.wert-aendern("breite", -1); }
+            plus => { root.wert-aendern("breite", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("breite", t); }
+        }
+        if root.auswahl-art != "Text": ZahlZeile {
+            name: root.auswahl-art == "QR-Code" ? "Größe" : "Höhe";
+            einheit: "mm";
+            wert <=> root.bearb-hoehe;
+            minus => { root.wert-aendern("hoehe", -1); }
+            plus => { root.wert-aendern("hoehe", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("hoehe", t); }
+        }
+        if root.auswahl-art == "Bild" && root.bild-original: ZahlZeile {
+            name: "Maßstab";
+            einheit: "%";
+            wert <=> root.bild-massstab;
+            minus => { root.wert-aendern("massstab", -1); }
+            plus => { root.wert-aendern("massstab", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("massstab", t); }
+        }
+        if root.auswahl-art == "Bild": HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Einpassen"; geklickt => { root.aktion("einpassen"); } }
+            Wahl { text: "Originalgröße"; aktiv: root.bild-original; geklickt => { root.aktion("originalgroesse"); } }
+        }
+        if root.auswahl-art == "QR-Code": Text {
+            text: root.qr-fk-fest ? "Fehlerkorrektur (vom Inhaltstyp vorgegeben)" : "Fehlerkorrektur";
+            color: Farben.text2;
+            font-size: 13px;
+        }
+        if root.auswahl-art == "QR-Code": HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "L 7 %"; gewaehlt: root.bearb-fehler == 0; aktiv: !root.qr-fk-fest; geklickt => { root.fehler-setzen(0); } }
+            Wahl { text: "M 15 %"; gewaehlt: root.bearb-fehler == 1; aktiv: !root.qr-fk-fest; geklickt => { root.fehler-setzen(1); } }
+            Wahl { text: "Q 25 %"; gewaehlt: root.bearb-fehler == 2; aktiv: !root.qr-fk-fest; geklickt => { root.fehler-setzen(2); } }
+            Wahl { text: "H 30 %"; gewaehlt: root.bearb-fehler == 3; aktiv: !root.qr-fk-fest; geklickt => { root.fehler-setzen(3); } }
+        }
+        if root.auswahl-art == "Rahmen": ZahlZeile {
+            name: "Strichstärke";
+            einheit: "mm";
+            wert <=> root.bearb-staerke;
+            minus => { root.wert-aendern("staerke", -1); }
+            plus => { root.wert-aendern("staerke", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("staerke", t); }
+        }
+        if root.auswahl-art == "Fläche": ZahlZeile {
+            name: "Grau";
+            einheit: "%";
+            wert <=> root.bearb-grau;
+            minus => { root.wert-aendern("grau", -1); }
+            plus => { root.wert-aendern("grau", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("grau", t); }
+        }
+
+        // ---- Lage und Drehung (X und Y: Ankerpunkt, bei Text, Barcode und QR-Code auch Drehpunkt)
+        ZahlZeile {
+            name: "Position X";
+            einheit: "mm";
+            wert <=> root.bearb-x;
+            minus => { root.wert-aendern("x", -1); }
+            plus => { root.wert-aendern("x", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("x", t); }
+        }
+        ZahlZeile {
+            name: "Position Y";
+            einheit: "mm";
+            wert <=> root.bearb-y;
+            minus => { root.wert-aendern("y", -1); }
+            plus => { root.wert-aendern("y", 1); }
+            gesetzt(t) => { root.zahl-gesetzt("y", t); }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.bearb-drehung == "" ? "Drehen" : "Drehung " + root.bearb-drehung;
+                color: Farben.text;
+                font-size: 15px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Wahl { width: 84px; text: "↺ 90°"; geklickt => { root.aktion("drehen_links"); } }
+            Wahl { width: 84px; text: "↻ 90°"; geklickt => { root.aktion("drehen_rechts"); } }
+        }
+        if root.bearb-hinweis != "": Text {
+            text: root.bearb-hinweis;
+            color: Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+
+        // ---- Objekt: Name in der Objektliste, Sichtbarkeit, Sperre
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: "Name";
+                color: Farben.text;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            LineEdit {
+                horizontal-stretch: 1;
+                height: 48px;
+                font-size: 15px;
+                text <=> root.bearb-name;
+                placeholder-text: "automatisch";
+                edited(t) => { root.name-geaendert(t); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Ausgeblendet"; gewaehlt: root.bearb-ausgeblendet; geklickt => { root.aktion("ausblenden"); } }
+            Wahl { text: "Gesperrt"; gewaehlt: root.bearb-gesperrt; geklickt => { root.aktion("sperren"); } }
+        }
+    }
+
+    // ---------------- Blatt: Format ----------------
+    if root.blatt == 3: Blatt {
+        titel: "Etikettformat";
+        unten: max(root.rand-unten, root.tastatur);
+        hoehe-max: root.height - max(root.rand-unten, root.tastatur) - root.rand-oben - 24px;
+        schliessen => { root.vorlage-loeschen-index = -1; root.blatt-schliessen(); }
+        Ueberschrift { text: "FORMATE DES DRUCKERS"; }
+        for f[i] in root.formate: Wahl {
+            text: f;
+            gewaehlt: i == root.format-index;
+            geklickt => { root.format-waehlen(i); }
+        }
+        Ueberschrift { text: "EIGENES FORMAT"; }
+        ZahlZeile {
+            name: root.format-band ? "Bandbreite" : "Breite";
+            einheit: "mm";
+            wert <=> root.format-b;
+            minus => { root.format-wert("b", -1); }
+            plus => { root.format-wert("b", 1); }
+        }
+        ZahlZeile {
+            name: root.format-band ? "Länge" : "Höhe";
+            einheit: "mm";
+            wert <=> root.format-h;
+            minus => { root.format-wert("h", -1); }
+            plus => { root.format-wert("h", 1); }
+        }
+        if !root.format-band: ZahlZeile {
+            name: "Lücke";
+            einheit: "mm";
+            wert <=> root.format-luecke;
+            minus => { root.format-wert("luecke", -1); }
+            plus => { root.format-wert("luecke", 1); }
+        }
+        Schaltflaeche {
+            haupt: false;
+            text: "Format übernehmen";
+            geklickt => { root.format-uebernehmen(); }
+        }
+        Ueberschrift { text: "LAGE BEIM GESTALTEN"; }
+        HorizontalLayout {
+            spacing: 8px;
+            Wahl { text: "Hochformat"; gewaehlt: !root.format-quer; geklickt => { if root.format-quer { root.lage-umlegen(); } } }
+            Wahl { text: "Querformat"; gewaehlt: root.format-quer; geklickt => { if !root.format-quer { root.lage-umlegen(); } } }
+        }
+        Wahl {
+            text: "Druckrichtung tauschen";
+            aktiv: root.format-lage != 0;
+            gewaehlt: root.format-lage == 2;
+            geklickt => { root.drehrichtung-tauschen(); }
+        }
+        Text {
+            text: root.format-lage == 0 ? "Gedruckt wird wie gestaltet."
+                : root.format-lage == 1 ? "Druck 90° gedreht: der linke Rand kommt zuerst aus dem Drucker."
+                : "Druck 90° gedreht: der rechte Rand kommt zuerst aus dem Drucker.";
+            color: Farben.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        Ueberschrift { text: "EIGENE VORLAGEN"; }
+        if root.vorlagen.length == 0: Text {
+            text: "Noch keine. Ein fertiges Etikett lässt sich unten als Vorlage speichern und später mit allen Objekten laden.";
+            color: Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        for v[i] in root.vorlagen: Rectangle {
+            height: 56px;
+            border-radius: 12px;
+            background: ta-v.pressed ? #3a3a3a : Farben.feld;
+            ta-v := TouchArea { clicked => { root.vorlage-loeschen-index = -1; root.vorlage-laden(i); } }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 4px;
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: v.name; color: Farben.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                    Text { text: v.info; color: Farben.text2; font-size: 12px; overflow: elide; }
+                }
+                if root.vorlage-loeschen-index == i: Rectangle {
+                    width: 96px;
+                    height: 40px;
+                    y: 8px;
+                    border-radius: 20px;
+                    background: ta-ja.pressed ? Farben.rot.darker(20%) : Farben.rot;
+                    Text { text: "Löschen?"; color: #1a1a1a; font-size: 14px; font-weight: 700; }
+                    ta-ja := TouchArea { clicked => { root.vorlage-loeschen-index = -1; root.vorlage-loeschen(i); } }
+                }
+                if root.vorlage-loeschen-index != i: VerticalLayout {
+                    alignment: center;
+                    Knopf {
+                        geklickt => { root.vorlage-loeschen-index = i; }
+                        Symbol { farbe: Farben.text2; source: @image-url("../../app/ui/symbole/loeschen.svg"); }
+                    }
+                }
+            }
+        }
+        Ueberschrift { text: "ALS VORLAGE SPEICHERN"; }
+        LineEdit {
+            height: 48px;
+            font-size: 15px;
+            placeholder-text: "Name, z. B. Versand 100 × 150";
+            text <=> root.vorlage-name;
+            accepted(t) => { root.vorlage-speichern(); }
+        }
+        Schaltflaeche {
+            haupt: false;
+            aktiv: root.vorlage-name != "";
+            text: "Als Vorlage speichern";
+            geklickt => { root.vorlage-speichern(); }
+            Symbol { source: @image-url("../../app/ui/symbole/vorlage_neu.svg"); }
+        }
+    }
+
+    // ---------------- Blatt: Objektliste ----------------
+    if root.blatt == 4: Blatt {
+        titel: "Objekte";
+        unten: root.rand-unten;
+        hoehe-max: root.height - root.rand-oben - 24px;
+        schliessen => { root.blatt-schliessen(); }
+        Text {
+            text: root.objekte.length == 0 ? "Noch keine Objekte – unten in der Leiste eines einfügen." : "Oben liegt vorn. Antippen wählt aus, auch gesperrte Objekte.";
+            color: Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        for o[i] in root.objekte: Rectangle {
+            height: 52px;
+            border-radius: 12px;
+            background: o.index == root.auswahl-index ? Farben.akzent-blass : (ta-o.pressed ? #3a3a3a : Farben.feld);
+            ta-o := TouchArea { clicked => { root.objekt-waehlen(o.index); } }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 2px;
+                Text {
+                    text: o.name;
+                    color: o.ausgeblendet ? Farben.text2 : (o.index == root.auswahl-index ? Farben.akzent-text : Farben.text);
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Knopf {
+                    geklickt => { root.objekt-schalten(o.index, "ausblenden"); }
+                    Symbol {
+                        farbe: o.ausgeblendet ? Farben.akzent-text : Farben.text2;
+                        source: o.ausgeblendet ? @image-url("../../app/ui/symbole/auge_zu.svg") : @image-url("../../app/ui/symbole/auge.svg");
+                    }
+                }
+                Knopf {
+                    geklickt => { root.objekt-schalten(o.index, "sperren"); }
+                    Symbol {
+                        farbe: o.gesperrt ? Farben.akzent-text : Farben.text2;
+                        source: o.gesperrt ? @image-url("../../app/ui/symbole/schloss.svg") : @image-url("../../app/ui/symbole/schloss_offen.svg");
+                    }
+                }
+                Knopf {
+                    aktiv: i > 0;
+                    geklickt => { root.objekt-schieben(o.index, 1); }
+                    Strich { farbe: Farben.text2; commands: "M6 15 L12 9 L18 15"; }
+                }
+                Knopf {
+                    aktiv: i < root.objekte.length - 1;
+                    geklickt => { root.objekt-schieben(o.index, -1); }
+                    Strich { farbe: Farben.text2; commands: "M6 9 L12 15 L18 9"; }
+                }
+            }
+        }
+    }
+
+    // ---------------- Blatt: Etikett (Raster, Ablage, Datei) ----------------
+    if root.blatt == 5: Blatt {
+        titel: "Etikett";
+        unten: root.rand-unten;
+        hoehe-max: root.height - root.rand-oben - 24px;
+        schliessen => { root.blatt-schliessen(); }
+        Ueberschrift { text: "RASTER"; }
+        Wahl {
+            text: "Magnetisches Raster";
+            gewaehlt: root.raster-an;
+            geklickt => { root.raster-umschalten(); }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            for r[i] in ["0,5", "1", "2", "2,5", "5", "10"]: Wahl {
+                text: r;
+                gewaehlt: i == root.raster-index;
+                geklickt => { root.raster-weite(i); }
+            }
+        }
+        Text {
+            text: "Rasterweite in mm. Mit Raster rasten Verschieben, Größe und neue Objekte ein.";
+            color: Farben.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        Schaltflaeche {
+            haupt: false;
+            text: "Alle Objekte ans Raster";
+            geklickt => { root.aktion("raster_alle"); }
+        }
+        Ueberschrift { text: "ZWISCHENABLAGE"; }
+        Schaltflaeche {
+            haupt: false;
+            aktiv: root.ablage-voll;
+            text: "Kopiertes Objekt einfügen";
+            geklickt => { root.aktion("einfuegen"); }
+        }
+        Ueberschrift { text: "INHALT"; }
+        Schaltflaeche {
+            haupt: false;
+            aktiv: root.objekte.length > 0;
+            text: "Etikett leeren";
+            geklickt => { root.aktion("leeren"); }
+            Symbol { source: @image-url("../../app/ui/symbole/loeschen.svg"); }
+        }
+        Text {
+            text: "Entfernt alle Objekte, Format und Drucker bleiben. „Rückgängig“ holt sie zurück.";
+            color: Farben.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        Ueberschrift { text: "DATEI UND VORLAGEN"; }
+        Schaltflaeche {
+            haupt: false;
+            text: "Als Datei speichern …";
+            geklickt => { root.datei-speichern(); }
+            Symbol { source: @image-url("../../app/ui/symbole/speichern_unter.svg"); }
+        }
+        Schaltflaeche {
+            haupt: false;
+            text: "Etikett aus Datei öffnen …";
+            geklickt => { root.datei-waehlen("oeffnen"); }
+            Symbol { source: @image-url("../../app/ui/symbole/oeffnen.svg"); }
+        }
+        Schaltflaeche {
+            haupt: false;
+            text: "Format und Vorlagen …";
+            geklickt => { root.format-oeffnen(); }
+            Symbol { source: @image-url("../../app/ui/symbole/vorlage_neu.svg"); }
+        }
+        Ueberschrift { text: "SERIENDRUCK"; }
+        Schaltflaeche {
+            haupt: false;
+            text: "Seriendruck mit Tabelle …";
+            geklickt => { root.serie-oeffnen(); }
+            Symbol { source: @image-url("../../app/ui/symbole/serie_drucken.svg"); }
+        }
+    }
+
+    // ---------------- Blatt: Aktionen für das gewählte Objekt ----------------
+    if root.blatt == 6: Blatt {
+        titel: root.auswahl-name;
+        unten: root.rand-unten;
+        hoehe-max: root.height - root.rand-oben - 24px;
+        schliessen => { root.blatt-schliessen(); }
+        Ueberschrift { text: "BEARBEITEN"; }
+        HorizontalLayout {
+            spacing: 8px;
+            Aktion { text: "Kopieren"; pfad: "M9 9 L20 9 L20 20 L9 20 Z M5 15 L4 15 L4 4 L15 4 L15 5"; geklickt => { root.aktion("kopieren"); } }
+            Aktion { text: "Ausschneiden"; pfad: "M9 6.5 A2.5 2.5 0 1 1 4 6.5 A2.5 2.5 0 1 1 9 6.5 M9 17.5 A2.5 2.5 0 1 1 4 17.5 A2.5 2.5 0 1 1 9 17.5 M8.5 8 L20 18 M8.5 16 L20 6"; geklickt => { root.aktion("ausschneiden"); } }
+            Aktion { text: "Einfügen"; aktiv: root.ablage-voll; pfad: "M9 3 L15 3 L15 6 L9 6 Z M8 4.5 L5 4.5 L5 21 L19 21 L19 4.5 L16 4.5"; geklickt => { root.aktion("einfuegen"); } }
+            Aktion { text: "Duplizieren"; symbol: @image-url("../../app/ui/symbole/duplizieren.svg"); geklickt => { root.aktion("duplizieren"); } }
+        }
+        Ueberschrift { text: "ANORDNEN"; }
+        HorizontalLayout {
+            spacing: 8px;
+            Aktion { text: "Ganz vorn"; symbol: @image-url("../../app/ui/symbole/ganz_vorn.svg"); geklickt => { root.aktion("ganz_vorn"); } }
+            Aktion { text: "Nach vorn"; symbol: @image-url("../../app/ui/symbole/vorn.svg"); geklickt => { root.aktion("vorn"); } }
+            Aktion { text: "Nach hinten"; symbol: @image-url("../../app/ui/symbole/hinten.svg"); geklickt => { root.aktion("hinten"); } }
+            Aktion { text: "Ganz hinten"; symbol: @image-url("../../app/ui/symbole/ganz_hinten.svg"); geklickt => { root.aktion("ganz_hinten"); } }
+        }
+        Ueberschrift { text: "AUSRICHTEN AM ETIKETT"; }
+        HorizontalLayout {
+            spacing: 8px;
+            Aktion { text: "Waagerecht"; symbol: @image-url("../../app/ui/symbole/mitte_horizontal.svg"); geklickt => { root.aktion("mitte_waagerecht"); } }
+            Aktion { text: "Senkrecht"; symbol: @image-url("../../app/ui/symbole/mitte_vertikal.svg"); geklickt => { root.aktion("mitte_senkrecht"); } }
+            Aktion { text: "Ganz mittig"; symbol: @image-url("../../app/ui/symbole/mitte_beide.svg"); geklickt => { root.aktion("mitte_beide"); } }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Aktion { text: "Links"; pfad: "M4 3 L4 21 M8 9 L19 9 L19 15 L8 15 Z"; geklickt => { root.aktion("rand_links"); } }
+            Aktion { text: "Rechts"; pfad: "M20 3 L20 21 M5 9 L16 9 L16 15 L5 15 Z"; geklickt => { root.aktion("rand_rechts"); } }
+            Aktion { text: "Oben"; pfad: "M3 4 L21 4 M9 8 L15 8 L15 19 L9 19 Z"; geklickt => { root.aktion("rand_oben"); } }
+            Aktion { text: "Unten"; pfad: "M3 20 L21 20 M9 5 L15 5 L15 16 L9 16 Z"; geklickt => { root.aktion("rand_unten"); } }
+        }
+        Ueberschrift { text: "DREHEN UND OBJEKT"; }
+        HorizontalLayout {
+            spacing: 8px;
+            Aktion { text: "↺ 90°"; pfad: "M3 4 L3 10 L9 10 M3.6 10 A8.5 8.5 0 1 1 6 18.5"; geklickt => { root.aktion("drehen_links"); } }
+            Aktion { text: "↻ 90°"; pfad: "M21 4 L21 10 L15 10 M20.4 10 A8.5 8.5 0 1 0 18 18.5"; geklickt => { root.aktion("drehen_rechts"); } }
+            Aktion {
+                text: root.bearb-ausgeblendet ? "Einblenden" : "Ausblenden";
+                gewaehlt: root.bearb-ausgeblendet;
+                symbol: @image-url("../../app/ui/symbole/auge_zu.svg");
+                geklickt => { root.aktion("ausblenden"); }
+            }
+            Aktion {
+                text: root.bearb-gesperrt ? "Entsperren" : "Sperren";
+                gewaehlt: root.bearb-gesperrt;
+                symbol: @image-url("../../app/ui/symbole/schloss.svg");
+                geklickt => { root.aktion("sperren"); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Aktion { text: "Bearbeiten"; symbol: @image-url("../../app/ui/symbole/bearbeiten.svg"); geklickt => { root.bearbeiten(); } }
+            Aktion { text: "Löschen"; farbe: Farben.rot; symbol: @image-url("../../app/ui/symbole/loeschen.svg"); geklickt => { root.loeschen(); } }
+        }
+    }
+
+    // ---------------- Blatt: Seriendruck (wie der Reiter „Seriendruck“ am Rechner) ----------------
+    if root.blatt == 7: Blatt {
+        titel: "Seriendruck";
+        unten: root.rand-unten;
+        hoehe-max: root.height - root.rand-oben - 24px;
+        schliessen => { root.blatt-schliessen(); }
+        // Vorschau: angetippter Datensatz, sonst die Beispielwerte
+        Rectangle {
+            height: 150px;
+            border-radius: 12px;
+            background: Farben.flaeche;
+            Image {
+                x: 10px;
+                y: 10px;
+                width: parent.width - 20px;
+                height: parent.height - 20px;
+                source: root.serie-bild;
+                image-fit: contain;
+            }
+        }
+        Text {
+            text: root.serie-bild-text;
+            color: Farben.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+
+        Ueberschrift { text: "DATENFELDER"; }
+        Text {
+            text: root.spalten-info;
+            color: Farben.text;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        Schaltflaeche {
+            haupt: false;
+            aktiv: root.hat-spalten;
+            text: "Excel-Vorlage erstellen …";
+            geklickt => { root.vorlage-erstellen(); }
+            Symbol { source: @image-url("../../app/ui/symbole/tabelle_neu.svg"); }
+        }
+
+        Ueberschrift { text: "TABELLE"; }
+        Text {
+            text: root.serie-geladen ? root.serie-datei : "Noch keine Tabelle geladen. Gelesen werden Excel (xlsx, xls), LibreOffice (ods) und CSV.";
+            color: root.serie-geladen ? Farben.text : Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        Schaltflaeche {
+            haupt: !root.serie-geladen && root.hat-spalten;
+            text: "Tabelle öffnen …";
+            geklickt => { root.tabelle-oeffnen(); }
+            Symbol {
+                farbe: !root.serie-geladen && root.hat-spalten ? Farben.auf-akzent : Farben.text;
+                source: @image-url("../../app/ui/symbole/tabelle_oeffnen.svg");
+            }
+        }
+        if root.serie-geladen: Schaltflaeche {
+            haupt: false;
+            aktiv: !root.druckt;
+            text: "Neu einlesen";
+            geklickt => { root.tabelle-neu-laden(); }
+            Symbol { source: @image-url("../../app/ui/symbole/aktualisieren.svg"); }
+        }
+        if root.tabelle-bearbeitbar: Schaltflaeche {
+            haupt: false;
+            text: "Im Tabellenprogramm bearbeiten";
+            geklickt => { root.tabelle-bearbeiten(); }
+            Symbol { source: @image-url("../../app/ui/symbole/bearbeiten.svg"); }
+        }
+        if root.serie-geladen: Text {
+            text: root.serie-info;
+            color: Farben.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+
+        if root.serie-geladen: Ueberschrift { text: "DATENSÄTZE"; }
+        if root.serie-geladen: HorizontalLayout {
+            spacing: 6px;
+            Wahl { text: "Alle druckbaren"; geklickt => { root.serie-auswahl(1); } }
+            Wahl { text: "Ohne Warnung"; geklickt => { root.serie-auswahl(2); } }
+            Wahl { width: 76px; text: "Keine"; geklickt => { root.serie-auswahl(0); } }
+        }
+        if root.serie-geladen: Text {
+            text: "Haken: wird gedruckt. Zeile antippen: oben als Vorschau.";
+            color: Farben.text2;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        for d[i] in root.datenzeilen: Rectangle {
+            height: zeile.preferred-height;
+            border-radius: 12px;
+            background: i == root.datenzeile-aktiv ? Farben.akzent-blass : (ta-z.pressed ? #3a3a3a : Farben.feld);
+            ta-z := TouchArea { clicked => { root.datenzeile-zeigen(i); } }
+            zeile := HorizontalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                padding-right: 12px;
+                Haken {
+                    an: d.gewaehlt;
+                    aktiv: d.waehlbar;
+                    geklickt => { root.datenzeile-umschalten(i); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Farben.stufe(d.stufe); }
+                        }
+                        Text {
+                            text: "Zeile " + d.zeile + " · " + d.status;
+                            color: Farben.text;
+                            font-size: 14px;
+                            font-weight: 600;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: "× " + d.anzahl;
+                            color: Farben.text2;
+                            font-size: 13px;
+                        }
+                    }
+                    if d.werte != "": Text {
+                        text: d.werte;
+                        color: Farben.text2;
+                        font-size: 13px;
+                        overflow: elide;
+                    }
+                    if i == root.datenzeile-aktiv && d.meldung != "": Text {
+                        text: d.meldung;
+                        color: d.stufe == 4 ? Farben.rot : Farben.text2;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        if root.serie-geladen: Ueberschrift { text: "DRUCKEN"; }
+        if root.serie-geladen: WertZeile {
+            name: "Testdruck: Etiketten";
+            wert: root.test-anzahl;
+            minus => { root.test-anzahl = max(1, root.test-anzahl - 1); }
+            plus => { root.test-anzahl = min(3, root.test-anzahl + 1); }
+        }
+        if root.serie-geladen: Schaltflaeche {
+            haupt: false;
+            aktiv: root.serie-gewaehlt > 0 && !root.druckt;
+            text: "Testdruck";
+            geklickt => { root.serie-testdruck(); }
+            Symbol { source: @image-url("../../app/ui/symbole/testetikett.svg"); }
+        }
+        if root.serie-geladen && !root.serie-frage && !root.serie-laeuft: Schaltflaeche {
+            aktiv: root.serie-gewaehlt > 0 && !root.druckt;
+            text: root.serie-etiketten == 1 ? "1 Etikett drucken" : root.serie-etiketten + " Etiketten drucken";
+            geklickt => { root.serie-frage = true; }
+            Symbol {
+                farbe: Farben.auf-akzent;
+                source: @image-url("../../app/ui/symbole/serie_drucken.svg");
+            }
+        }
+        if root.serie-frage: Rectangle {
+            height: frage.preferred-height;
+            border-radius: 14px;
+            background: Farben.karte;
+            border-width: 1px;
+            border-color: Farben.akzent;
+            frage := VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                Text {
+                    text: "Seriendruck starten?";
+                    color: Farben.text;
+                    font-size: 16px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: (root.serie-gewaehlt == 1 ? "1 Datensatz" : root.serie-gewaehlt + " Datensätze")
+                        + ", zusammen " + (root.serie-etiketten == 1 ? "1 Etikett" : root.serie-etiketten + " Etiketten")
+                        + ". Abbrechen ist zwischen zwei Datensätzen möglich.";
+                    color: Farben.text2;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Schaltflaeche {
+                        haupt: false;
+                        text: "Nein";
+                        geklickt => { root.serie-frage = false; }
+                    }
+                    Schaltflaeche {
+                        text: "Drucken";
+                        geklickt => { root.serie-drucken(); }
+                    }
+                }
+            }
+        }
+        if root.serie-laeuft: Text {
+            text: root.fortschritt-text != "" ? root.fortschritt-text : "Seriendruck läuft …";
+            color: Farben.text;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if root.serie-laeuft: Rectangle {
+            height: 6px;
+            border-radius: 3px;
+            background: Farben.feld;
+            Rectangle {
+                x: 0;
+                width: parent.width * max(0, min(1, root.fortschritt));
+                height: parent.height;
+                border-radius: 3px;
+                background: Farben.akzent;
+            }
+        }
+        if root.serie-laeuft: Schaltflaeche {
+            haupt: false;
+            text: "Abbrechen";
+            geklickt => { root.serie-abbrechen(); }
+            Symbol { source: @image-url("../../app/ui/symbole/abbrechen.svg"); }
+        }
+    }
+
+    // ---------------- Meldung (Drucken fertig, Fehler …) ----------------
+    // Liegt über allen Blättern; bei offenem Blatt oben, sonst über den unteren Leisten.
+    // Antippen blendet sie aus.
+    if root.status != "": Rectangle {
+        x: 16px;
+        width: root.width - 32px;
+        height: meldung.preferred-height + 20px;
+        y: root.blatt != 0 ? root.rand-oben + 8px
+            : root.seite == 1 ? root.height - root.rand-unten - 69px - 76px - 12px - self.height
+            : root.height - root.rand-unten - 16px - self.height;
+        border-radius: 12px;
+        background: #101010f0;
+        border-width: 1px;
+        border-color: #3a3a3a;
+        TouchArea {
+            clicked => { root.status = ""; }
+        }
+        meldung := Text {
+            x: 14px;
+            width: parent.width - 28px;
+            text: root.status;
+            color: Farben.text;
+            font-size: 14px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+}

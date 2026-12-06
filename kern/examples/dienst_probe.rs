@@ -1,13 +1,13 @@
 //! Druckerdienst gegen den echten Drucker prüfen – nur Statusabfragen, kein Druck:
 //! Bluetooth verbinden, zwei Überwachungsrunden abwarten, Gerätedaten abfragen, trennen.
 //!
-//!   cargo run -p labelstudio-kern --example dienst_probe [b1|pt]
+//!   cargo run -p needalabel-kern --example dienst_probe [b1|pt]
 
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use labelstudio_kern::profil::{Einstellungen, Modell};
-use labelstudio_kern::dienst::{Befehl, Druckerdienst, Meldung, TAKT};
+use needalabel_kern::profil::{Einstellungen, Modell};
+use needalabel_kern::dienst::{Befehl, Druckerdienst, Meldung, TAKT};
 
 fn main() {
     let (tx, rx) = mpsc::channel();

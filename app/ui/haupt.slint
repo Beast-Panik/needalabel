@@ -1,4 +1,4 @@
-// Hauptfenster von Labelstudio: Ribbon, Arbeitsfläche mit Etikett, Eigenschaften, Statuszeile.
+// Hauptfenster von needalabel: Ribbon, Arbeitsfläche mit Etikett, Eigenschaften, Statuszeile.
 
 import { Button, LineEdit, TextEdit, CheckBox, ComboBox, Slider, SpinBox, ProgressIndicator,
          Palette, ScrollView, AboutSlint } from "std-widgets.slint";
@@ -34,6 +34,123 @@ export struct Datenzeile {
     werte: string,
     anzahl: string,
     meldung: string,
+}
+
+// Abzeichen im Stil von shields.io (Info-Dialog): grauer Name links, farbiger Wert rechts
+export struct Abzeichen {
+    links: string,
+    rechts: string,
+    farbe: color,
+    schrift: color,
+}
+
+// Eine Zeile im Info-Dialog (Drucker, Quelle oder Bibliothek); `url` leer = nicht anklickbar
+export struct InfoEintrag {
+    name: string,
+    beschreibung: string,
+    abzeichen: [Abzeichen],
+    url: string,
+}
+
+component Badge inherits Rectangle {
+    in property <Abzeichen> a;
+    height: 20px;
+    border-radius: 3px;
+    clip: true;
+    HorizontalLayout {
+        Rectangle {
+            background: #555555;
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                Text { text: a.links; color: #ffffff; font-size: 11px; vertical-alignment: center; }
+            }
+        }
+        Rectangle {
+            background: a.farbe;
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                Text { text: a.rechts; color: a.schrift; font-size: 11px; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+component BadgeReihe inherits HorizontalLayout {
+    in property <[Abzeichen]> liste;
+    spacing: 6px;
+    for a in liste: Badge { a: a; }
+}
+
+// Überschrift und umrandeter Kasten eines Abschnitts im Info-Dialog
+component InfoAbschnitt inherits VerticalLayout {
+    in property <string> titel;
+    spacing: 6px;
+    Text {
+        text: titel;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.6px;
+        color: Palette.foreground.transparentize(0.4);
+    }
+    Rectangle {
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Palette.border;
+        background: Palette.alternate-background;
+        VerticalLayout {
+            padding: 1px;
+            @children
+        }
+    }
+}
+
+component InfoZeile inherits Rectangle {
+    in property <InfoEintrag> e;
+    in property <bool> erste;
+    callback geklickt(string);
+    background: e.url != "" && bereich.has-hover ? Palette.foreground.transparentize(0.94) : transparent;
+    bereich := TouchArea {
+        enabled: e.url != "";
+        mouse-cursor: e.url != "" ? pointer : default;
+        clicked => { root.geklickt(e.url); }
+    }
+    if !erste: Rectangle {
+        y: 0;
+        x: 12px;
+        width: parent.width - 24px;
+        height: 1px;
+        background: Palette.border;
+    }
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 3px;
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                text: e.name;
+                font-size: 13px;
+                font-weight: 600;
+                color: Palette.foreground;
+                vertical-alignment: center;
+            }
+            if e.abzeichen.length > 0: HorizontalLayout {
+                alignment: end;
+                horizontal-stretch: 1;
+                BadgeReihe { liste: e.abzeichen; }
+            }
+        }
+        if e.beschreibung != "": Text {
+            text: e.beschreibung;
+            font-size: 12px;
+            wrap: word-wrap;
+            color: Palette.foreground.transparentize(0.3);
+        }
+    }
 }
 
 // Beschriftetes Eingabefeld (Eigenschaften rechts)
@@ -221,7 +338,7 @@ component ZustandGruppe inherits RibbonGruppe {
 
 export component Hauptfenster inherits Window {
     title: root.fenster-titel;
-    icon: @image-url("../symbol/labelstudio.png");
+    icon: @image-url("../symbol/needalabel.png");
     preferred-width: 1280px;
     preferred-height: 860px;
     min-width: 960px;
@@ -384,7 +501,14 @@ export component Hauptfenster inherits Window {
 
     // ---------- Datei ----------
     // Dateiname im Fenstertitel, „•“ bei ungespeicherten Änderungen (setzt Rust)
-    in property <string> fenster-titel: "Labelstudio";
+    in property <string> fenster-titel: "needalabel";
+
+    // ---------- Info-Dialog (setzt Rust beim Start) ----------
+    in property <[Abzeichen]> info-abzeichen;
+    in property <[InfoEintrag]> info-drucker;
+    in property <[InfoEintrag]> info-quellen;
+    in property <[InfoEintrag]> info-bibliotheken;
+    callback link-oeffnen(string);
 
     // Seriendruck
     in property <bool> hat-spalten;
@@ -514,6 +638,10 @@ export component Hauptfenster inherits Window {
     }
 
     // Rückfrage vor dem Löschen einer eigenen Vorlage öffnen
+    public function info-zeigen() {
+        info.show();
+    }
+
     public function loeschen-fragen() {
         loeschen-frage.show();
     }
@@ -529,7 +657,7 @@ export component Hauptfenster inherits Window {
                     padding-top: 4px;
                     spacing: 2px;
                     Text {
-                        text: "Labelstudio";
+                        text: "needalabel";
                         font-size: 14px;
                         font-weight: 700;
                         color: Palette.accent-background;
@@ -1090,7 +1218,7 @@ export component Hauptfenster inherits Window {
                                     toggled => { root.druck-einstellungen-geaendert(); }
                                 }
                             }
-                            // Clabel S1: Abschaltzeit, steht im Drucker (Labelstudio verbindet dafür kurz per Bluetooth)
+                            // Clabel S1: Abschaltzeit, steht im Drucker (needalabel verbindet dafür kurz per Bluetooth)
                             if root.auto-aus-zeigen: VerticalLayout {
                                 alignment: center;
                                 spacing: 4px;
@@ -2762,11 +2890,14 @@ export component Hauptfenster inherits Window {
         }
     }
 
+    // Info: Kopf mit Symbol, Name und Abzeichen, darunter Drucker, Quellen und Bibliotheken.
+    // AboutSlint muss bleiben (Lizenzbedingung der Slint-Gratislizenz), steht aber klein bei den Bibliotheken.
     info := PopupWindow {
-        x: (root.width - 440px) / 2;
-        y: 110px;
-        width: 440px;
-        height: 400px;
+        width: 540px;
+        height: min(640px, root.height - 60px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        close-policy: PopupClosePolicy.close-on-click-outside;
         Rectangle {
             background: Palette.background;
             border-radius: 8px;
@@ -2775,20 +2906,108 @@ export component Hauptfenster inherits Window {
             drop-shadow-blur: 20px;
             drop-shadow-color: #00000050;
             VerticalLayout {
-                padding: 20px;
-                spacing: 10px;
-                Text {
-                    text: "Labelstudio 0.1";
-                    font-size: 20px;
-                    font-weight: 700;
-                    color: Palette.foreground;
+                padding: 1px;
+                // ---------- Kopf ----------
+                VerticalLayout {
+                    padding-top: 20px;
+                    padding-bottom: 14px;
+                    spacing: 6px;
+                    alignment: start;
+                    HorizontalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../symbol/needalabel.png");
+                            width: 56px;
+                            height: 56px;
+                        }
+                    }
+                    Text {
+                        text: "needalabel";
+                        font-size: 22px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        color: Palette.foreground;
+                    }
+                    Text {
+                        text: "Etiketten gestalten und direkt drucken";
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                        color: Palette.foreground.transparentize(0.3);
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        padding-top: 4px;
+                        BadgeReihe { liste: root.info-abzeichen; }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        Text {
+                            text: "© 2026";
+                            font-size: 12px;
+                            color: Palette.foreground.transparentize(0.3);
+                        }
+                        Text {
+                            text: "needanapp.de";
+                            font-size: 12px;
+                            color: Palette.accent-background;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.link-oeffnen("https://needanapp.de"); }
+                            }
+                        }
+                    }
                 }
-                Text {
-                    text: "Etiketten gestalten und direkt drucken.\nDrucker: Phomemo D530 Pro, NIIMBOT B1, Brother PT-P300BT und Clabel S1 – über Bluetooth, USB oder Netzwerk.\nSchrift: DejaVu Sans (Bitstream-Vera-Lizenz).";
-                    wrap: word-wrap;
-                    color: Palette.foreground;
+                Rectangle { height: 1px; background: Palette.border; }
+                // ---------- Abschnitte ----------
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        padding: 16px;
+                        padding-right: 18px;
+                        spacing: 16px;
+                        alignment: start;
+                        InfoAbschnitt {
+                            titel: "DRUCKER";
+                            for e[i] in root.info-drucker: InfoZeile {
+                                e: e;
+                                erste: i == 0;
+                                geklickt(url) => { root.link-oeffnen(url); }
+                            }
+                        }
+                        InfoAbschnitt {
+                            titel: "QUELLEN";
+                            for e[i] in root.info-quellen: InfoZeile {
+                                e: e;
+                                erste: i == 0;
+                                geklickt(url) => { root.link-oeffnen(url); }
+                            }
+                        }
+                        InfoAbschnitt {
+                            titel: "BIBLIOTHEKEN";
+                            for e[i] in root.info-bibliotheken: InfoZeile {
+                                e: e;
+                                erste: i == 0;
+                                geklickt(url) => { root.link-oeffnen(url); }
+                            }
+                            Rectangle { height: 1px; background: Palette.border; }
+                            HorizontalLayout {
+                                alignment: center;
+                                AboutSlint { width: 150px; }
+                            }
+                        }
+                    }
                 }
-                AboutSlint { }
+                Rectangle { height: 1px; background: Palette.border; }
+                // ---------- Fuß ----------
+                HorizontalLayout {
+                    padding: 12px;
+                    alignment: end;
+                    Button {
+                        text: "Schließen";
+                        clicked => { info.close(); }
+                    }
+                }
             }
         }
     }

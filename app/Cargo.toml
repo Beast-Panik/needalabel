@@ -1,11 +1,11 @@
 [package]
-name = "labelstudio"
+name = "needalabel"
 description = "Etiketten gestalten und direkt drucken"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-labelstudio-kern = { path = "../kern" }
+needalabel-kern = { path = "../kern" }
 slint = "1.19"
 serde_json = "1"
 rfd = "0.18.0"

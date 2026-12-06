@@ -23,8 +23,11 @@ pub const ENDUNGEN: [&str; 7] = ["xlsx", "xlsm", "xls", "ods", "csv", "tsv", "tx
 pub const DATENBLATT: &str = "Etiketten";
 pub const HINWEISBLATT: &str = "Hinweise";
 pub const LISTENBLATT: &str = "Listen";
-pub const VORLAGENBLATT: &str = "Labelstudio";
-pub const VORLAGEN_MARKE: &str = "labelstudio-vorlage";
+pub const VORLAGENBLATT: &str = "needalabel";
+pub const VORLAGEN_MARKE: &str = "needalabel-vorlage";
+/// Blatt und Marke der Vorlagen, die die App unter ihrem früheren Namen Labelstudio geschrieben hat
+const VORLAGENBLATT_ALT: &str = "Labelstudio";
+const VORLAGEN_MARKE_ALT: &str = "labelstudio-vorlage";
 /// Eine Excel-Zelle fasst höchstens 32767 Zeichen (UTF-16)
 const STUECK: usize = 30_000;
 const GEPRUEFTE_ZEILEN: u32 = 5000;
@@ -37,7 +40,7 @@ pub struct Tabelle {
     /// Zeilennummer in der Datei je Zeile (für Meldungen)
     pub zeilennummern: Vec<usize>,
     pub pfad: Option<PathBuf>,
-    /// von Labelstudio eingebettetes Etikett
+    /// von needalabel eingebettetes Etikett
     pub vorlage: Option<Etikett>,
     pub vorlagen_name: String,
     pub warnungen: Vec<String>,
@@ -128,7 +131,7 @@ fn stuecke(text: &str) -> Vec<&str> {
 fn xlsx_schreiben(pfad: &Path, e: &Etikett, name: &str) -> Result<(), String> {
     let (spalten, werte, mit_anzahl) = kopf_und_beispiel(e);
     let mut wb = Workbook::new();
-    wb.set_properties(&DocProperties::new().set_author("Labelstudio").set_title(name));
+    wb.set_properties(&DocProperties::new().set_author("needalabel").set_title(name));
 
     let fett = Format::new().set_bold();
     let kopf = Format::new().set_bold().set_background_color(0xDDEBF7);
@@ -147,7 +150,7 @@ fn xlsx_schreiben(pfad: &Path, e: &Etikett, name: &str) -> Result<(), String> {
             let breite = c.name.chars().count().max(w.chars().count()).max(8) + 3;
             ws.set_column_width(col, breite.min(60) as f64).map_err(xl)?;
             ws.write_string_with_format(0, col, &c.name, &kopf).map_err(xl)?;
-            ws.insert_note(0, col, &Note::new(c.hinweis()).set_author("Labelstudio").add_author_prefix(false).set_width(320).set_height(130))
+            ws.insert_note(0, col, &Note::new(c.hinweis()).set_author("needalabel").add_author_prefix(false).set_width(320).set_height(130))
                 .map_err(xl)?;
             if !w.is_empty() {
                 ws.write_string_with_format(1, col, w, &text).map_err(xl)?;
@@ -181,8 +184,8 @@ fn xlsx_schreiben(pfad: &Path, e: &Etikett, name: &str) -> Result<(), String> {
             ws.insert_note(
                 0,
                 col,
-                &Note::new("Optional: wie oft das Etikett dieser Zeile gedruckt wird.\nLeer = Anzahl aus Labelstudio, 0 = Zeile überspringen.")
-                    .set_author("Labelstudio")
+                &Note::new("Optional: wie oft das Etikett dieser Zeile gedruckt wird.\nLeer = Anzahl aus needalabel, 0 = Zeile überspringen.")
+                    .set_author("needalabel")
                     .add_author_prefix(false)
                     .set_width(320)
                     .set_height(90),
@@ -208,14 +211,14 @@ fn xlsx_schreiben(pfad: &Path, e: &Etikett, name: &str) -> Result<(), String> {
             "So füllst du die Tabelle aus".to_string(),
             String::new(),
             format!("• Im Blatt „{DATENBLATT}“ steht jede Zeile für ein Etikett."),
-            "• Die Überschriften in Zeile 1 nicht ändern, Labelstudio ordnet die Werte über sie zu.".into(),
+            "• Die Überschriften in Zeile 1 nicht ändern, needalabel ordnet die Werte über sie zu.".into(),
             "• Zeile 2 ist ein Beispiel. Überschreiben oder löschen; unverändert wird sie nicht gedruckt.".into(),
             "• Bei Feldern mit fester Auswahl gibt es eine Auswahlliste in der Zelle.".into(),
             format!("• Datum und Uhrzeit als {DATUM_HINWEIS}, z. B. 24.12.2026 18:00."),
             "• Bilder und PDFs: Pfad zur Datei, absolut oder relativ zum Ordner dieser Tabelle (z. B. bilder/schraube.png oder labels/paket1.pdf).".into(),
-            "• Zu lange Texte werden im Feld umgebrochen und verkleinert; was trotzdem nicht passt, meldet Labelstudio vor dem Druck.".into(),
+            "• Zu lange Texte werden im Feld umgebrochen und verkleinert; was trotzdem nicht passt, meldet needalabel vor dem Druck.".into(),
             format!("• „{ANZAHL}“ (falls vorhanden): wie oft die Zeile gedruckt wird, 0 = überspringen."),
-            "• Danach in Labelstudio: Seriendruck → Tabelle öffnen …".into(),
+            "• Danach in needalabel: Seriendruck → Tabelle öffnen …".into(),
             String::new(),
         ];
         ws.write_string_with_format(0, 0, &zeilen[0], &Format::new().set_bold().set_font_size(13)).map_err(xl)?;
@@ -322,7 +325,7 @@ fn mappe_lesen(pfad: &Path) -> Result<Tabelle, String> {
     let mut mappe = calamine::open_workbook_auto(pfad).map_err(|e| format!("Die Datei kann nicht gelesen werden: {e}"))?;
     let blaetter = mappe.sheets_metadata().to_vec();
     let (vorlage, vorlagen_name) = eingebettete_vorlage(&mut mappe);
-    let ignorieren = [HINWEISBLATT, LISTENBLATT, VORLAGENBLATT];
+    let ignorieren = [HINWEISBLATT, LISTENBLATT, VORLAGENBLATT, VORLAGENBLATT_ALT];
     let blatt = blaetter
         .iter()
         .find(|b| b.name == DATENBLATT)
@@ -346,8 +349,13 @@ fn mappe_lesen(pfad: &Path) -> Result<Tabelle, String> {
 }
 
 fn eingebettete_vorlage<R: Reader<std::io::BufReader<std::fs::File>>>(mappe: &mut R) -> (Option<Etikett>, String) {
-    let Ok(b) = mappe.worksheet_range(VORLAGENBLATT) else { return (None, String::new()) };
-    if b.get_value((0, 0)).map(zelltext).as_deref() != Some(VORLAGEN_MARKE) {
+    let Some((b, marke)) = [(VORLAGENBLATT, VORLAGEN_MARKE), (VORLAGENBLATT_ALT, VORLAGEN_MARKE_ALT)]
+        .into_iter()
+        .find_map(|(blatt, marke)| mappe.worksheet_range(blatt).ok().map(|b| (b, marke)))
+    else {
+        return (None, String::new());
+    };
+    if b.get_value((0, 0)).map(zelltext).as_deref() != Some(marke) {
         return (None, String::new());
     }
     let name = b.get_value((0, 1)).map(zelltext).unwrap_or_default();
@@ -452,7 +460,7 @@ mod tests {
     }
 
     fn ordner(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("labelstudio-test-{name}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("needalabel-test-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&p).unwrap();
         p
     }
@@ -467,6 +475,30 @@ mod tests {
         let s = stuecke(&lang);
         assert_eq!(s.len(), 3);
         assert_eq!(s.concat(), lang);
+    }
+
+    #[test]
+    fn vorlage_der_frueheren_fassung() {
+        // Tabellen, die die App noch als Labelstudio geschrieben hat, bringen ihr Etikett weiter mit
+        let e = Etikett::leer(50.0, 30.0, 2.0);
+        let d = ordner("alt");
+        let pfad = d.join("alt.xlsx");
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let ws = wb.add_worksheet();
+        ws.set_name(DATENBLATT).unwrap();
+        ws.write_string(0, 0, "Artikel").unwrap();
+        ws.write_string(1, 0, "Schraube").unwrap();
+        let ws = wb.add_worksheet();
+        ws.set_name(VORLAGENBLATT_ALT).unwrap();
+        ws.write_string(0, 0, VORLAGEN_MARKE_ALT).unwrap();
+        ws.write_string(0, 1, "Lager").unwrap();
+        ws.write_string(1, 0, format!("|{}", serde_json::to_string(&e).unwrap())).unwrap();
+        wb.save(&pfad).unwrap();
+        let t = lesen(&pfad).unwrap();
+        assert_eq!(t.spalten, ["Artikel".to_string()]);
+        assert_eq!(t.vorlage.as_ref(), Some(&e));
+        assert_eq!(t.vorlagen_name, "Lager");
+        std::fs::remove_dir_all(d).ok();
     }
 
     #[test]

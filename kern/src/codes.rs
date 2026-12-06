@@ -258,7 +258,7 @@ mod tests {
         let b = BarcodeObjekt {
             x_mm: 0.0,
             y_mm: 0.0,
-            inhalt: "LABELSTUDIO".into(),
+            inhalt: "NEEDALABEL1".into(),
             code: Codeart::Code128,
             breite_mm: 50.0,
             hoehe_mm: 10.0,

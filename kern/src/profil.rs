@@ -1,7 +1,7 @@
 //! Geräteprofil: alles, was vom Druckermodell und vom einzelnen Gerät abhängt,
 //! dazu die gespeicherten Einstellungen der Oberfläche.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +9,38 @@ use crate::anschluss::{Anschluss, Anschlussart};
 use crate::etikett::Lage;
 use crate::raster::Kennlinie;
 
-/// Druckermodelle, die Labelstudio ansprechen kann.
+/// Ordner der App im Benutzerverzeichnis: `~/needalabel` bzw. `C:\Users\Name\needalabel`
+/// (Einstellungen, eigene Vorlagen, Etiketten). Bis Version 0.1.0 hieß die App Labelstudio und
+/// der Ordner `Labelstudio`; gibt es nur den alten, wird er beim ersten Aufruf kopiert. Er bleibt
+/// stehen, damit eine ältere Fassung weiter ihre Einstellungen findet.
+pub fn datenordner(heim: &Path) -> PathBuf {
+    let neu = heim.join("needalabel");
+    let alt = heim.join("Labelstudio");
+    if !neu.exists() && alt.is_dir() {
+        if let Err(e) = ordner_kopieren(&alt, &neu) {
+            eprintln!("Ordner {} nicht übernommen: {e}", alt.display());
+            let _ = std::fs::remove_dir_all(&neu);
+            return alt;
+        }
+    }
+    neu
+}
+
+fn ordner_kopieren(von: &Path, nach: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(nach)?;
+    for eintrag in std::fs::read_dir(von)? {
+        let eintrag = eintrag?;
+        let ziel = nach.join(eintrag.file_name());
+        if eintrag.file_type()?.is_dir() {
+            ordner_kopieren(&eintrag.path(), &ziel)?;
+        } else {
+            std::fs::copy(eintrag.path(), ziel)?;
+        }
+    }
+    Ok(())
+}
+
+/// Druckermodelle, die needalabel ansprechen kann.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Modell {
@@ -445,11 +476,11 @@ impl Default for Einstellungen {
 
 impl Einstellungen {
     /// Für die Prüfprogramme in `examples/`: Profil des Modells aus den gespeicherten
-    /// Einstellungen der App (`~/Labelstudio/einstellungen.json`, dort stehen die
+    /// Einstellungen der App (`~/needalabel/einstellungen.json`, dort stehen die
     /// Bluetooth-Adressen), sonst die Vorgabe.
     pub fn gespeichertes_profil(modell: Modell) -> Geraeteprofil {
         let heim = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_default();
-        let mut e = Einstellungen::laden(&Path::new(&heim).join("Labelstudio").join("einstellungen.json"));
+        let mut e = Einstellungen::laden(&datenordner(Path::new(&heim)).join("einstellungen.json"));
         e.drucker_waehlen(modell);
         e.profil
     }
@@ -507,6 +538,24 @@ impl Einstellungen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alter_ordner_wird_kopiert() {
+        let heim = std::env::temp_dir().join(format!("needalabel-test-heim-{}", std::process::id()));
+        std::fs::create_dir_all(heim.join("Labelstudio").join("Vorlagen")).unwrap();
+        std::fs::write(heim.join("Labelstudio").join("einstellungen.json"), "{}").unwrap();
+        std::fs::write(heim.join("Labelstudio").join("Vorlagen").join("a.json"), "[]").unwrap();
+        let o = datenordner(&heim);
+        assert_eq!(o, heim.join("needalabel"));
+        assert_eq!(std::fs::read_to_string(o.join("einstellungen.json")).unwrap(), "{}");
+        assert_eq!(std::fs::read_to_string(o.join("Vorlagen").join("a.json")).unwrap(), "[]");
+        // der alte Ordner bleibt, ein zweiter Aufruf kopiert nicht noch einmal
+        assert!(heim.join("Labelstudio").join("einstellungen.json").exists());
+        std::fs::write(o.join("einstellungen.json"), "{\"neu\": 1}").unwrap();
+        assert_eq!(datenordner(&heim), o);
+        assert_eq!(std::fs::read_to_string(o.join("einstellungen.json")).unwrap(), "{\"neu\": 1}");
+        std::fs::remove_dir_all(heim).ok();
+    }
 
     #[test]
     fn fehlende_felder_bekommen_standardwerte() {

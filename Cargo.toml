@@ -1,9 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["kern", "app"]
+members = ["kern", "app", "handy"]
 
 [workspace.package]
-version = "0.1.0"
+# Bis auf Weiteres immer eine alpha-Fassung
+version = "0.2.0-alpha"
 edition = "2021"
 
 # Abhängigkeiten und den Druckkern auch im Entwicklungsbau optimieren,
@@ -11,7 +12,7 @@ edition = "2021"
 [profile.dev.package."*"]
 opt-level = 2
 
-[profile.dev.package.labelstudio-kern]
+[profile.dev.package.needalabel-kern]
 opt-level = 2
 
 # Auslieferung (auch die Windows-.exe): ohne Debug-Angaben, deutlich kleiner

@@ -1,17 +1,17 @@
 //! NIIMBOT B1 über Bluetooth LE prüfen, ohne zu drucken.
 //!
-//!   cargo run -p labelstudio-kern --example b1 -- suchen
-//!   cargo run -p labelstudio-kern --example b1 -- info [ADRESSE]
-//!   cargo run -p labelstudio-kern --example b1 -- testbild AUSGABE.pbm [BREITE HOEHE]
+//!   cargo run -p needalabel-kern --example b1 -- suchen
+//!   cargo run -p needalabel-kern --example b1 -- info [ADRESSE]
+//!   cargo run -p needalabel-kern --example b1 -- testbild AUSGABE.pbm [BREITE HOEHE]
 //!     (Druckbild des Testetiketts so, wie es zum B1 ginge: 203 dpi, auf 384 Punkte beschnitten)
-//!   cargo run -p labelstudio-kern --example b1 -- testdruck [BREITE HOEHE]
+//!   cargo run -p needalabel-kern --example b1 -- testdruck [BREITE HOEHE]
 //!     (druckt das Testetikett über den Druckerdienst, wie der Knopf „Testetikett“ – DRUCKT WIRKLICH)
 
 use std::time::Duration;
 
-use labelstudio_kern::ble::{self, Ble};
-use labelstudio_kern::niimbot::Niimbot;
-use labelstudio_kern::profil::{Einstellungen, Modell};
+use needalabel_kern::ble::{self, Ble};
+use needalabel_kern::niimbot::Niimbot;
+use needalabel_kern::profil::{Einstellungen, Modell};
 
 fn main() {
     let arg: Vec<String> = std::env::args().skip(1).collect();
@@ -49,17 +49,17 @@ fn main() {
         Some("testbild") => {
             let zahl = |i: usize, s: f32| arg.get(i).and_then(|t| t.parse::<f32>().ok()).unwrap_or(s);
             let p = Einstellungen::gespeichertes_profil(Modell::B1);
-            let e = labelstudio_kern::testetikett::testetikett(zahl(2, 50.0), zahl(3, 30.0), 3.0, &p, &labelstudio_kern::testetikett::jetzt());
-            let bild = labelstudio_kern::druckbild(&e, &p);
+            let e = needalabel_kern::testetikett::testetikett(zahl(2, 50.0), zahl(3, 30.0), 3.0, &p, &needalabel_kern::testetikett::jetzt());
+            let bild = needalabel_kern::druckbild(&e, &p);
             println!("{} × {} Punkte", bild.breite, bild.hoehe);
             std::fs::write(&arg[1], bild.als_pbm()).expect("schreiben");
         }
         Some("testdruck") => {
-            use labelstudio_kern::dienst::{Befehl, Druckerdienst, Meldung};
+            use needalabel_kern::dienst::{Befehl, Druckerdienst, Meldung};
             let zahl = |i: usize, s: f32| arg.get(i).and_then(|t| t.parse::<f32>().ok()).unwrap_or(s);
             let (b, h) = (zahl(1, 50.0), zahl(2, 30.0));
             let p = Einstellungen::gespeichertes_profil(Modell::B1);
-            let e = labelstudio_kern::testetikett::testetikett(b, h, 3.0, &p, &labelstudio_kern::testetikett::jetzt());
+            let e = needalabel_kern::testetikett::testetikett(b, h, 3.0, &p, &needalabel_kern::testetikett::jetzt());
             let (tx, rx) = std::sync::mpsc::channel();
             let d = Druckerdienst::starten(move |m| {
                 let _ = tx.send(m);

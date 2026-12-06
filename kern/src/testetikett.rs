@@ -78,7 +78,7 @@ pub fn testetikett(breite_mm: f32, hoehe_mm: f32, luecke_mm: f32, profil: &Gerae
     let gross = b >= 50.0 && h >= 58.0;
     if gross {
         o.push(text(mx, 8.0, format, 13.0, true, Mitte));
-        o.push(text(mx, 14.0, "Labelstudio · Testetikett", 6.5, false, Mitte));
+        o.push(text(mx, 14.0, "needalabel · Testetikett", 6.5, false, Mitte));
         o.push(text(mx, 17.0, werte, 6.0, false, Mitte));
         o.push(text(mx, 19.8, profil.anschluss.beschreibung(), 6.0, false, Mitte));
         o.push(text(mx, my + k + 2.0, "Mitte", 6.0, false, Mitte));
@@ -158,7 +158,7 @@ pub fn bandetikett(breite_mm: f32, laenge_mm: f32, profil: &Geraeteprofil, zeitp
 }
 
 /// Ortszeit als „29.11.2026 16:05“.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub fn jetzt() -> String {
     // SAFETY: time und localtime_r mit gültigen Zeigern
     unsafe {
@@ -185,7 +185,7 @@ pub fn jetzt() -> String {
 }
 
 /// Ohne Zeitzonen-Bibliothek: Weltzeit (UTC).
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
 pub fn jetzt() -> String {
     let s = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

@@ -475,9 +475,89 @@ pub struct Leinwand {
     grau: Vec<f32>,
 }
 
+/// Große Puffer werden wiederverwendet: Frisch angeforderter Speicher dieser Größe kostet beim
+/// ersten Beschreiben viel Zeit (auf dem Handy rund 50 ms für 100 × 150 mm bei 300 dpi, also
+/// mehr als das eigentliche Zeichnen). Je Faden bleiben höchstens [`VORRAT_ANZAHL`] Puffer liegen.
+const VORRAT_AB: usize = 256 * 1024;
+const VORRAT_ANZAHL: usize = 4;
+
+thread_local! {
+    static VORRAT: std::cell::RefCell<Vec<Vec<f32>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Mit Nullen gefüllter Puffer der Länge `n`, wenn möglich aus dem Vorrat
+fn puffer(n: usize) -> Vec<f32> {
+    if n < VORRAT_AB {
+        return vec![0.0; n];
+    }
+    let alt = VORRAT.with(|v| {
+        let mut v = v.borrow_mut();
+        // den kleinsten, der reicht; sonst den größten (wächst dann einmal)
+        let i = v.iter().enumerate().filter(|(_, p)| p.capacity() >= n).min_by_key(|(_, p)| p.capacity()).map(|(i, _)| i);
+        let i = i.or_else(|| v.iter().enumerate().max_by_key(|(_, p)| p.capacity()).map(|(i, _)| i));
+        i.map(|i| v.swap_remove(i))
+    });
+    match alt {
+        Some(mut p) => {
+            p.clear();
+            p.resize(n, 0.0);
+            p
+        }
+        None => vec![0.0; n],
+    }
+}
+
+fn zurueckgeben(p: Vec<f32>) {
+    if p.capacity() < VORRAT_AB {
+        return;
+    }
+    VORRAT.with(|v| {
+        let mut v = v.borrow_mut();
+        if v.len() < VORRAT_ANZAHL {
+            v.push(p);
+        }
+    });
+}
+
+/// `arbeit(zeilennummer, strich, grau)` für jede Zeile der beiden Ebenen (Länge je ein
+/// Vielfaches von `breite`). Große Flächen werden in Blöcken auf mehrere Fäden verteilt; jede
+/// Zeile wird genau einmal und unabhängig von den anderen bearbeitet, das Ergebnis ist also
+/// dasselbe wie nacheinander. `breite_genutzt` schätzt die Arbeit je Zeile.
+fn zeilenweise(strich: &mut [f32], grau: &mut [f32], breite: usize, breite_genutzt: usize, arbeit: impl Fn(usize, &mut [f32], &mut [f32]) + Sync) {
+    const BLOCK: usize = 32;
+    let zeilen = strich.len() / breite.max(1);
+    let faeden = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+    if faeden < 2 || zeilen * breite_genutzt < 100_000 {
+        for (r, (s, g)) in strich.chunks_mut(breite).zip(grau.chunks_mut(breite)).enumerate() {
+            arbeit(r, s, g);
+        }
+        return;
+    }
+    let bloecke: std::sync::Mutex<Vec<(usize, &mut [f32], &mut [f32])>> = std::sync::Mutex::new(
+        strich.chunks_mut(breite * BLOCK).zip(grau.chunks_mut(breite * BLOCK)).enumerate().map(|(k, (s, g))| (k * BLOCK, s, g)).collect(),
+    );
+    std::thread::scope(|bereich| {
+        for _ in 0..faeden {
+            bereich.spawn(|| loop {
+                let Some((r0, s, g)) = bloecke.lock().ok().and_then(|mut b| b.pop()) else { break };
+                for (r, (sz, gz)) in s.chunks_mut(breite).zip(g.chunks_mut(breite)).enumerate() {
+                    arbeit(r0 + r, sz, gz);
+                }
+            });
+        }
+    });
+}
+
+impl Drop for Leinwand {
+    fn drop(&mut self) {
+        zurueckgeben(std::mem::take(&mut self.strich));
+        zurueckgeben(std::mem::take(&mut self.grau));
+    }
+}
+
 impl Leinwand {
     pub fn neu(breite: usize, hoehe: usize) -> Self {
-        Leinwand { breite, hoehe, strich: vec![0.0; breite * hoehe], grau: vec![0.0; breite * hoehe] }
+        Leinwand { breite, hoehe, strich: puffer(breite * hoehe), grau: puffer(breite * hoehe) }
     }
 
     fn objekt(&mut self, o: &Objekt) {
@@ -625,19 +705,27 @@ impl Leinwand {
         // nur den Teil auf dem Etikett abtasten (Bilder dürfen weit über den Rand ragen)
         let (py_von, py_bis) = ((-y0).max(0), (zh.round() as i64).min(self.hoehe as i64 - y0));
         let (px_von, px_bis) = ((-x0).max(0), (zb.round() as i64).min(self.breite as i64 - x0));
-        for py in py_von..py_bis {
-            let y = y0 + py;
+        if py_bis <= py_von || px_bis <= px_von {
+            return;
+        }
+        let darstellung = b.darstellung;
+        // eine Zielzeile: `strich` und `grau` sind die Zeile der Leinwand
+        let zeile = |py: i64, strich: &mut [f32], grau: &mut [f32]| {
             for px in px_von..px_bis {
-                let x = x0 + px;
+                let x = (x0 + px) as usize;
                 let hell = bild::helligkeit(&g, px as f32 * sx, py as f32 * sy, (px + 1) as f32 * sx, (py + 1) as f32 * sy);
-                let i = y as usize * self.breite + x as usize;
-                match b.darstellung {
-                    Bilddarstellung::Strich if hell < 0.5 => self.strich[i] = 1.0,
-                    Bilddarstellung::Graustufen if hell < 0.995 => self.grau[i] = schwaerzung_soll(1.0 - hell),
+                match darstellung {
+                    Bilddarstellung::Strich if hell < 0.5 => strich[x] = 1.0,
+                    Bilddarstellung::Graustufen if hell < 0.995 => grau[x] = schwaerzung_soll(1.0 - hell),
                     _ => {}
                 }
             }
-        }
+        };
+        let breite = self.breite;
+        let (ya, ye) = ((y0 + py_von) as usize * breite, (y0 + py_bis) as usize * breite);
+        zeilenweise(&mut self.strich[ya..ye], &mut self.grau[ya..ye], breite, (px_bis - px_von) as usize, |r, s, gr| {
+            zeile(py_von + r as i64, s, gr)
+        });
     }
 
     fn qr(&mut self, q: &QrObjekt) {
@@ -959,7 +1047,7 @@ mod tests {
             (0..b.hoehe).flat_map(|y| (0..b.breite).map(move |x| (x, y))).filter(|&(x, y)| b.ist_schwarz(x, y)).collect()
         };
         // Ankerpunkte in der Mitte, damit jede Drehung auf dem Etikett bleibt
-        let qr = Objekt::QrCode(QrObjekt::text(50.0, 55.0, "Labelstudio", 20.0, Fehlerkorrektur::M));
+        let qr = Objekt::QrCode(QrObjekt::text(50.0, 55.0, "needalabel", 20.0, Fehlerkorrektur::M));
         let strich = Objekt::Barcode(BarcodeObjekt {
             x_mm: 50.0,
             y_mm: 55.0,

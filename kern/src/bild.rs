@@ -335,9 +335,13 @@ pub fn helligkeit(bild: &GrayAlphaImage, x0: f32, y0: f32, x1: f32, y1: f32) -> 
     let ye = (y1.ceil() as i64).clamp(ya + 1, h);
     let mut summe = 0.0;
     let mut n = 0.0;
+    // direkt im Speicher (Grau, Deckung je Punkt) statt get_pixel mit Grenzprüfung je Punkt;
+    // gleiche Reihenfolge, also dasselbe Ergebnis
+    let roh = bild.as_raw();
     for y in ya..ye {
-        for x in xa..xe {
-            let p = bild.get_pixel(x as u32, y as u32).0;
+        let start = ((y * b + xa) * 2) as usize;
+        let ende = ((y * b + xe) * 2) as usize;
+        for p in roh[start..ende].chunks_exact(2) {
             let a = p[1] as f32 / 255.0;
             summe += p[0] as f32 / 255.0 * a + (1.0 - a);
             n += 1.0;

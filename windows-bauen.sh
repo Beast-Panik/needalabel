@@ -1,6 +1,6 @@
 #!/bin/bash
-# Baut die Windows-Fassung von Labelstudio unter Linux (Querbau mit MinGW):
-# eine einzelne Programmdatei dist/Labelstudio.exe ohne Installation, für Windows 10/11 (64 Bit).
+# Baut die Windows-Fassung von needalabel unter Linux (Querbau mit MinGW):
+# eine einzelne Programmdatei dist/needalabel.exe ohne Installation, für Windows 10/11 (64 Bit).
 #
 # Einmalig vorher:
 #   sudo apt install mingw-w64                 – Windows-Compiler und windres (Programmsymbol)
@@ -15,7 +15,10 @@ ZIEL=x86_64-pc-windows-gnu
 command -v x86_64-w64-mingw32-gcc >/dev/null || { echo "MinGW fehlt: sudo apt install mingw-w64"; exit 1; }
 rustup target list --installed | grep -qx "$ZIEL" || rustup target add "$ZIEL"
 
-cargo build --release --target "$ZIEL" -p labelstudio
+source ./bau-pfade.sh
+pfade_umschreiben "$(pwd)"
+cargo build --release --target "$ZIEL" -p needalabel
+pfade_pruefen "target/$ZIEL/release/needalabel.exe" "$(pwd)"
 mkdir -p dist
-cp "target/$ZIEL/release/labelstudio.exe" dist/Labelstudio.exe
-echo "Fertig: dist/Labelstudio.exe ($(du -h dist/Labelstudio.exe | cut -f1))"
+cp "target/$ZIEL/release/needalabel.exe" dist/needalabel.exe
+echo "Fertig: dist/needalabel.exe ($(du -h dist/needalabel.exe | cut -f1))"

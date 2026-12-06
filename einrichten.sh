@@ -1,5 +1,5 @@
 #!/bin/bash
-# Richtet die Entwicklungsumgebung für Labelstudio ein (Ubuntu/Debian).
+# Richtet die Entwicklungsumgebung für needalabel ein (Ubuntu/Debian).
 #
 #  1. Systempakete über apt (braucht sudo):
 #       build-essential, pkg-config, curl   – Werkzeuge zum Bauen

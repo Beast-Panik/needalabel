@@ -1,12 +1,12 @@
 //! Gegenprobe: Barcodes und QR-Codes so zeichnen und rastern wie für den Druck,
 //! dann mit einem unabhängigen Leser (rxing, Nachbau von ZXing) zurücklesen.
 
-use labelstudio_kern::etikett::{BarcodeObjekt, Codeart, Etikett, Fehlerkorrektur, Objekt, QrObjekt};
+use needalabel_kern::etikett::{BarcodeObjekt, Codeart, Etikett, Fehlerkorrektur, Objekt, QrObjekt};
 use rxing::helpers::detect_in_luma;
 use rxing::BarcodeFormat;
 
 fn lesen(e: &Etikett, format: BarcodeFormat) -> Result<String, String> {
-    let bild = labelstudio_kern::vorschaubild(e, labelstudio_kern::profil::Modell::D530Pro);
+    let bild = needalabel_kern::vorschaubild(e, needalabel_kern::profil::Modell::D530Pro);
     let b = &bild;
     let luma: Vec<u8> = (0..b.hoehe)
         .flat_map(|y| (0..b.breite).map(move |x| if b.ist_schwarz(x, y) { 0 } else { 255 }))
@@ -41,7 +41,7 @@ fn qr(inhalt: &str, groesse_mm: f32, fehlerkorrektur: Fehlerkorrektur) -> Etiket
 #[test]
 fn code128_wird_gelesen() {
     for (inhalt, breite) in [
-        ("LABELSTUDIO", 60.0),
+        ("NEEDALABEL", 60.0),
         ("Versand 2026-11-29 / Kiste 7", 90.0),
         ("1234567890", 40.0),
         ("Ab-12345678x", 60.0),
@@ -67,7 +67,7 @@ fn ean_und_code39_werden_gelesen() {
 #[test]
 fn qr_wird_gelesen() {
     for (inhalt, groesse, fk) in [
-        ("Labelstudio", 20.0, Fehlerkorrektur::M),
+        ("needalabel", 20.0, Fehlerkorrektur::M),
         ("https://example.org/etikett?nr=42", 25.0, Fehlerkorrektur::Q),
         ("Äpfel, Öl, Übermaß, Größe", 25.0, Fehlerkorrektur::M),
         ("WIFI:T:WPA;S:Gast;P:geheim123;;", 15.0, Fehlerkorrektur::L),
@@ -88,7 +88,7 @@ fn qr_mit_inhaltstyp_wird_gelesen() {
         let mut q = QrObjekt::text(10.0, 10.0, "", 30.0, Fehlerkorrektur::M);
         q.typ = typ.into();
         q.felder = paare.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        let erwartet = labelstudio_kern::qrdaten::inhalt_von(&q).expect("gültige Eingaben");
+        let erwartet = needalabel_kern::qrdaten::inhalt_von(&q).expect("gültige Eingaben");
         let mut e = Etikett::leer(50.0, 50.0, 3.0);
         e.objekte.push(Objekt::QrCode(q));
         assert_eq!(lesen(&e, BarcodeFormat::QR_CODE), Ok(erwartet), "{typ}");

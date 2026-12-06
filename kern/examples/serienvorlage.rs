@@ -1,13 +1,13 @@
 //! Beispiel-Etikett mit Text-, Code-, QR- und Bildspalte als Excel-/CSV-Vorlage schreiben.
 //!
-//!   cargo run -p labelstudio-kern --example serienvorlage -- ZIEL.xlsx|ZIEL.csv [ETIKETT.json]
+//!   cargo run -p needalabel-kern --example serienvorlage -- ZIEL.xlsx|ZIEL.csv [ETIKETT.json]
 //!
-//! Mit ETIKETT.json wird das Etikett zusätzlich als Labelstudio-Datei gespeichert.
-use labelstudio_kern::etikett::{
+//! Mit ETIKETT.json wird das Etikett zusätzlich als needalabel-Datei gespeichert.
+use needalabel_kern::etikett::{
     BarcodeObjekt, BildObjekt, Bilddarstellung, Codeart, Etikett, Fehlerkorrektur, Objekt, QrObjekt, RahmenObjekt,
     TextObjekt,
 };
-use labelstudio_kern::{serie, tabelle};
+use needalabel_kern::{serie, tabelle};
 
 fn main() {
     let arg: Vec<String> = std::env::args().skip(1).collect();

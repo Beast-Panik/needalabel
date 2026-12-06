@@ -3,7 +3,7 @@
 //! Der RFID-Chip einer Rolle nennt Barcode, Seriennummer, Zahl der Etiketten und verbrauchte
 //! Etiketten, aber **keine Maße**. Die NIIMBOT-App fragt die Maße mit dem Barcode in der
 //! NIIMBOT-Cloud ab und hält sie danach nur zwischengespeichert; eine Datenbank liegt der App
-//! nicht bei (am 01.12.2026 in Version 6.6.8 nachgesehen). Labelstudio kennt deshalb die hier
+//! nicht bei (am 01.12.2026 in Version 6.6.8 nachgesehen). needalabel kennt deshalb die hier
 //! bestätigten Rollen, schlägt unbekannte wie die App in der Cloud nach ([`aus_cloud`]) und
 //! merkt sich weitere, sobald jemand ihre Größe angibt.
 
@@ -116,7 +116,7 @@ mod tests {
         assert!(aus_cloud("12 34").is_err());
     }
 
-    /// echte Abfrage – nur auf Wunsch: cargo test -p labelstudio-kern -- --ignored cloud_echt
+    /// echte Abfrage – nur auf Wunsch: cargo test -p needalabel-kern -- --ignored cloud_echt
     #[test]
     #[ignore]
     fn cloud_echt() {

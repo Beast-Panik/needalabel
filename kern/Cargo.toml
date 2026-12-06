@@ -1,6 +1,6 @@
 [package]
-name = "labelstudio-kern"
-description = "Druckkern von Labelstudio: Etikett zeichnen, rastern, TSPL erzeugen, Drucker ansprechen"
+name = "needalabel-kern"
+description = "Druckkern von needalabel: Etikett zeichnen, rastern, TSPL erzeugen, Drucker ansprechen"
 version.workspace = true
 edition.workspace = true
 
@@ -18,13 +18,20 @@ calamine = "0.38.0"
 csv = "1.4.0"
 encoding_rs = "0.8.44"
 hayro = "0.9"
-futures-util = "0.3"
-btleplug = "0.13"
-tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
 uuid = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+# Bluetooth LE über btleplug (Linux: BlueZ, Windows: WinRT). Unter Android geht Bluetooth über
+# die Java-Schnittstellen des Systems, die App reicht dafür einen eigenen Verbinder herein.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+futures-util = "0.3"
+btleplug = "0.13"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
 libc = "0.2"
 
 # Windows: Bluetooth-SPP über Winsock, Druckerwarteschlangen über winspool, USB über usbprint.sys

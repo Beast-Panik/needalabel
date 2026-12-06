@@ -70,7 +70,7 @@ Brothers „Software Developer's Manual, Raster Command Reference PT-E550W/P750W
 stecman aufgezeichneten Befehlsfolge der offiziellen App
 (https://gist.github.com/stecman/ee1fd9a8b1b6f0fdd170ee87ba2ddafd) und der Druckerbeschreibung
 der App „P-touch Design&Print 2“. Brother und P-touch sind Marken der Brother Industries, Ltd.;
-Labelstudio ist nicht mit Brother verbunden.
+needalabel ist nicht mit Brother verbunden.
 
 ```
 MIT License
@@ -98,10 +98,10 @@ SOFTWARE.
 
 ## Clabel S1
 
-Für den Clabel S1 ist kein fremder Code übernommen: Labelstudio schickt ihm einfache
+Für den Clabel S1 ist kein fremder Code übernommen: needalabel schickt ihm einfache
 TSPL-Befehle (`SIZE`, `GAP`/`BLINE`, `DENSITY`, `BITMAP`, `PRINT`), welche er versteht, wurde am
 Gerät ausprobiert. Das Steuerprotokoll für Zustand, Akku und Einstellungen (`kern/src/clabel.rs`)
-ist aus Bluetooth-Mitschnitten des eigenen Geräts mit der Hersteller-App nachgebaut. Clabel ist eine Marke ihres Inhabers; Labelstudio ist nicht mit dem
+ist aus Bluetooth-Mitschnitten des eigenen Geräts mit der Hersteller-App nachgebaut. Clabel ist eine Marke ihres Inhabers; needalabel ist nicht mit dem
 Hersteller verbunden.
 
 ## webpki-roots (Stammzertifikate)

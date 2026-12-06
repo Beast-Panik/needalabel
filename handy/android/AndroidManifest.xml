@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  needalabel fürs Handy. Die Oberfläche läuft als NativeActivity (Rust + Slint; die Startklasse
+  Haupt ergänzt nur die Rückgabe der Dateiauswahl), Bluetooth und Dateien in den Java-Klassen
+  unter handy/java/. Gebaut wird mit android-bauen.sh.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="de.needanapp.needalabel">
+
+    <!-- bis Android 11: klassische Bluetooth-Rechte, Suche nur mit Standort -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <!-- ab Android 12: „Geräte in der Nähe“, ohne Standort -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <!-- Netzwerkdrucker (D530 Pro über TCP) und Maße unbekannter NIIMBOT-Rollen nachschlagen
+         (gesendet wird nur der Barcode der Rolle), wie in der Desktop-Fassung -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <uses-feature android:name="android.hardware.bluetooth" android:required="true" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:hasCode="true"
+        android:extractNativeLibs="false"
+        android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <activity
+            android:name="de.needanapp.needalabel.Haupt"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation|fontScale|locale|layoutDirection">
+            <meta-data android:name="android.app.lib_name" android:value="needalabel_handy" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

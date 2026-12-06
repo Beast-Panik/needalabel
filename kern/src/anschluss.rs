@@ -243,7 +243,7 @@ fn cups_senden(q: &str, auftrag: &[u8]) -> Result<String, String> {
 #[cfg(not(windows))]
 fn cups_senden(q: &str, auftrag: &[u8]) -> Result<String, String> {
     let mut kind = Command::new("lp")
-        .args(["-d", q, "-o", "raw", "-t", "Labelstudio"])
+        .args(["-d", q, "-o", "raw", "-t", "needalabel"])
         .env("LC_ALL", "C")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

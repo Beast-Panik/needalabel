@@ -155,7 +155,7 @@ pub fn pruefen(q: &str) -> Pruefung {
 /// Auftragsnummer.
 pub fn senden(q: &str, auftrag: &[u8]) -> Result<String, String> {
     let d = Drucker::oeffnen(q).ok_or_else(|| format!("Drucker „{q}“ gibt es in Windows nicht"))?;
-    let mut name = breit("Labelstudio");
+    let mut name = breit("needalabel");
     let mut datentyp = breit("RAW");
     let info = DOC_INFO_1W { pDocName: name.as_mut_ptr(), pOutputFile: null_mut(), pDatatype: datentyp.as_mut_ptr() };
     // SAFETY: gültiger Griff, Zeichenketten leben bis zum Ende der Funktion

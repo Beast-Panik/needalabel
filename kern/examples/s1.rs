@@ -1,6 +1,6 @@
 //! Clabel S1 über den Druckerdienst prüfen.
 //!
-//!   cargo run -p labelstudio-kern --example s1 -- cups|usb|bt [testdruck | autoaus MINUTEN]
+//!   cargo run -p needalabel-kern --example s1 -- cups|usb|bt [testdruck | autoaus MINUTEN]
 //!
 //! Ohne Zusatz: verbinden (Bluetooth) bzw. Erreichbarkeit prüfen, abfragen, trennen.
 //! Mit „testdruck“ kommt dazwischen ein Testetikett 50 × 30 mm – das kostet ein Etikett.
@@ -10,10 +10,10 @@
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use labelstudio_kern::anschluss::Anschlussart;
-use labelstudio_kern::dienst::{Befehl, Druckerdienst, Meldung, Stufe, TAKT};
-use labelstudio_kern::profil::{Einstellungen, Modell};
-use labelstudio_kern::testetikett;
+use needalabel_kern::anschluss::Anschlussart;
+use needalabel_kern::dienst::{Befehl, Druckerdienst, Meldung, Stufe, TAKT};
+use needalabel_kern::profil::{Einstellungen, Modell};
+use needalabel_kern::testetikett;
 
 fn main() {
     let mut args = std::env::args().skip(1);

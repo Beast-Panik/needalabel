@@ -1,4 +1,4 @@
-//! Labelstudio – Oberfläche (Slint) über dem Druckkern.
+//! needalabel – Oberfläche (Slint) über dem Druckkern.
 
 // Unter Windows ohne zusätzliches Konsolenfenster starten
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -13,18 +13,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use labelstudio_kern::anschluss::{self, Anschlussart};
-use labelstudio_kern::dienst::{Befehl, Druckerdaten, Druckerdienst, Meldung, Serienteil, Stufe};
-use labelstudio_kern::etikett::{
+use needalabel_kern::anschluss::{self, Anschlussart};
+use needalabel_kern::dienst::{Befehl, Druckerdaten, Druckerdienst, Meldung, Serienteil, Stufe};
+use needalabel_kern::etikett::{
     Anpassung, Ausrichtung, BarcodeObjekt, BildObjekt, Bilddarstellung, Codeart, Etikett, Fehlerkorrektur,
     FlaechenObjekt, Lage, Objekt, QrObjekt, RahmenObjekt, TextObjekt,
 };
-use labelstudio_kern::profil::{Einstellungen, Etikettenart, Etikettformat, Modell};
-use labelstudio_kern::rollen;
-use labelstudio_kern::qrdaten::{self, Feldart};
-use labelstudio_kern::serie::{self, Datensatz};
-use labelstudio_kern::tabelle::{self, Tabelle};
-use labelstudio_kern::{bild, clabel, codes, testetikett, zeichnen};
+use needalabel_kern::profil::{Einstellungen, Etikettenart, Etikettformat, Modell};
+use needalabel_kern::rollen;
+use needalabel_kern::qrdaten::{self, Feldart};
+use needalabel_kern::serie::{self, Datensatz};
+use needalabel_kern::tabelle::{self, Tabelle};
+use needalabel_kern::{bild, clabel, codes, testetikett, zeichnen};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 
 /// Eintrag in der Liste „Vorlagen und Formate“
@@ -297,7 +297,7 @@ fn anzeige(ui: &Hauptfenster, z: &Zustand) -> Etikett {
 
 fn vorschau_setzen(ui: &Hauptfenster, z: &Zustand) {
     let gezeigt = anzeige(ui, z);
-    let bild = labelstudio_kern::vorschaubild(&gezeigt, z.einstellungen.profil.modell);
+    let bild = needalabel_kern::vorschaubild(&gezeigt, z.einstellungen.profil.modell);
     let mut puffer = SharedPixelBuffer::<Rgba8Pixel>::new(bild.breite as u32, bild.hoehe as u32);
     puffer.make_mut_bytes().copy_from_slice(&bild.als_rgba());
     ui.set_vorschau(Image::from_rgba8(puffer));
@@ -320,7 +320,7 @@ fn vorschau_setzen(ui: &Hauptfenster, z: &Zustand) {
     let rand = druckbar.map_or(0.0, |k| ((z.etikett.breite_mm - k) / 2.0).max(0.0));
     ui.set_rand_mm(if rand > 0.05 { rand } else { 0.0 });
     ui.set_rand_quer(!z.etikett.lage.ist_hoch());
-    let vorschub = if band { p.band.rand_mm.max(labelstudio_kern::ptouch::MIN_RAND_MM) } else { 0.0 };
+    let vorschub = if band { p.band.rand_mm.max(needalabel_kern::ptouch::MIN_RAND_MM) } else { 0.0 };
     ui.set_rand_vorschub_mm(vorschub);
     let mut text = if band {
         format!("Band {} mm · {} mm lang", kurz(z.etikett.breite_mm), kurz(z.etikett.hoehe_mm))
@@ -827,6 +827,114 @@ fn serie_teile(z: &Zustand, test: Option<usize>) -> Vec<Serienteil> {
     }
 }
 
+// ---------- Info-Dialog ----------
+
+/// Farben der Abzeichen wie bei shields.io (und needafile)
+const SHIELD_ORANGE: slint::Color = slint::Color::from_rgb_u8(0xfe, 0x7d, 0x37);
+const SHIELD_BLAU: slint::Color = slint::Color::from_rgb_u8(0x00, 0x7e, 0xc6);
+const SHIELD_GRUEN: slint::Color = slint::Color::from_rgb_u8(0x97, 0xca, 0x00);
+const SHIELD_GRAU: slint::Color = slint::Color::from_rgb_u8(0x9f, 0x9f, 0x9f);
+
+fn abzeichen(links: &str, rechts: &str, farbe: slint::Color) -> Abzeichen {
+    // shields.io schreibt auf hellen Werten dunkel (Grün), sonst weiß
+    let schrift = if farbe == SHIELD_GRUEN {
+        slint::Color::from_rgb_u8(0x33, 0x33, 0x33)
+    } else {
+        slint::Color::from_rgb_u8(0xff, 0xff, 0xff)
+    };
+    Abzeichen { links: links.into(), rechts: rechts.into(), farbe, schrift }
+}
+
+/// Versionsabzeichen: „v“ vor Zahlen; orange solange 0.x oder Vorabfassung (alpha, beta …), sonst blau
+fn versions_abzeichen(version: &str) -> Abzeichen {
+    let vorab = version.starts_with("0.")
+        || ["alpha", "beta", "rc", "dev", "pre"].iter().any(|w| version.contains(w));
+    let text = if version.starts_with(|c: char| c.is_ascii_digit()) { format!("v{version}") } else { version.to_string() };
+    abzeichen("Version", &text, if vorab { SHIELD_ORANGE } else { SHIELD_BLAU })
+}
+
+/// Lizenzabzeichen: frei (grün), Copyleft (orange), sonstige (grau)
+fn lizenz_abzeichen(lizenz: &str) -> Abzeichen {
+    let farbe = if lizenz.contains("GPL") {
+        SHIELD_ORANGE
+    } else if ["MIT", "Apache", "BSD", "Unlicense", "CDLA-Permissive", "Bitstream"].iter().any(|w| lizenz.contains(w)) {
+        SHIELD_GRUEN
+    } else {
+        SHIELD_GRAU
+    };
+    abzeichen("Lizenz", lizenz, farbe)
+}
+
+fn info_eintrag(name: &str, beschreibung: &str, lizenz: &str, version: &str, url: &str) -> InfoEintrag {
+    let mut liste = vec![lizenz_abzeichen(lizenz)];
+    if !version.is_empty() {
+        liste.push(versions_abzeichen(version));
+    }
+    InfoEintrag {
+        name: name.into(),
+        beschreibung: beschreibung.into(),
+        abzeichen: ModelRc::new(VecModel::from(liste)),
+        url: url.into(),
+    }
+}
+
+/// Inhalt des Info-Dialogs: Abzeichen der App, unterstützte Drucker, übernommener Code, Bibliotheken
+fn info_setzen(ui: &Hauptfenster) {
+    let mut kopf = vec![versions_abzeichen(env!("CARGO_PKG_VERSION"))];
+    let stand = env!("NEEDALABEL_BUILD");
+    let bau = match (stand.is_empty(), cfg!(debug_assertions)) {
+        (false, false) => stand.to_string(),
+        (false, true) => format!("{stand} · debug"),
+        (true, true) => "debug".to_string(),
+        (true, false) => String::new(),
+    };
+    if !bau.is_empty() {
+        kopf.push(abzeichen("Build", &bau, SHIELD_GRAU));
+    }
+    ui.set_info_abzeichen(ModelRc::new(VecModel::from(kopf)));
+
+    let drucker: Vec<InfoEintrag> = Modell::ALLE
+        .iter()
+        .map(|&m| {
+            let wege: Vec<&str> = m.anschlussarten().iter().map(|&a| m.anschlussart_name(a)).collect();
+            InfoEintrag {
+                name: m.name().into(),
+                beschreibung: wege.join(" · ").into(),
+                abzeichen: ModelRc::default(),
+                url: SharedString::new(),
+            }
+        })
+        .collect();
+    ui.set_info_drucker(ModelRc::new(VecModel::from(drucker)));
+
+    // übernommener Code und Daten (siehe THIRD_PARTY_NOTICES.md)
+    let quellen = vec![
+        info_eintrag("niimbluelib", "NIIMBOT-Protokoll und Bluetooth-Dienst des B1", "MIT", "", "https://github.com/MultiMote/niimbluelib"),
+        info_eintrag("niimdesk", "QR-Inhaltstypen, Druckablauf beim NIIMBOT", "MIT", "", ""),
+        info_eintrag("ptdesk", "P-touch-Protokoll des Brother PT-P300BT", "MIT", "", ""),
+        info_eintrag("DejaVu Sans", "Schrift auf den Etiketten", "Bitstream Vera", "", "https://dejavu-fonts.github.io"),
+    ];
+    ui.set_info_quellen(ModelRc::new(VecModel::from(quellen)));
+
+    let bibliotheken = vec![
+        info_eintrag("Slint", "Oberfläche", "Slint Royalty-free 2.0", env!("NL_V_SLINT"), "https://slint.dev"),
+        info_eintrag("btleplug", "Bluetooth LE (NIIMBOT B1)", "MIT/Apache-2.0/BSD-3", env!("NL_V_BTLEPLUG"), "https://github.com/deviceplug/btleplug"),
+        info_eintrag("image", "Bilder einlesen", "MIT OR Apache-2.0", env!("NL_V_IMAGE"), "https://github.com/image-rs/image"),
+        info_eintrag("hayro", "PDF-Seiten als Bild", "Apache-2.0 OR MIT", env!("NL_V_HAYRO"), "https://github.com/LaurenzV/hayro"),
+        info_eintrag("ab_glyph", "Schrift rastern", "Apache-2.0", env!("NL_V_AB_GLYPH"), "https://github.com/alexheretic/ab-glyph"),
+        info_eintrag("qrcode", "QR-Codes", "MIT OR Apache-2.0", env!("NL_V_QRCODE"), "https://github.com/kennytm/qrcode-rust"),
+        info_eintrag("barcoders", "Strichcodes", "MIT OR Apache-2.0", env!("NL_V_BARCODERS"), "https://github.com/buntine/barcoders"),
+        info_eintrag("calamine", "Tabellen lesen (Seriendruck)", "MIT", env!("NL_V_CALAMINE"), "https://github.com/tafia/calamine"),
+        info_eintrag("csv", "CSV lesen", "Unlicense/MIT", env!("NL_V_CSV"), "https://github.com/BurntSushi/rust-csv"),
+        info_eintrag("rust_xlsxwriter", "Tabellen schreiben", "MIT OR Apache-2.0", env!("NL_V_RUST_XLSXWRITER"), "https://github.com/jmcnamara/rust_xlsxwriter"),
+        info_eintrag("lzokay-native", "LZO-Kompression (Clabel S1)", "MIT", env!("NL_V_LZOKAY_NATIVE"), "https://github.com/arma-tools/lzokay-native-rs"),
+        info_eintrag("ureq", "Rollenmaße von der NIIMBOT-Cloud", "MIT OR Apache-2.0", env!("NL_V_UREQ"), "https://github.com/algesten/ureq"),
+        info_eintrag("webpki-roots", "Stammzertifikate dazu", "CDLA-Permissive-2.0", env!("NL_V_WEBPKI_ROOTS"), "https://github.com/rustls/webpki-roots"),
+        info_eintrag("rfd", "Datei-Dialoge", "MIT", env!("NL_V_RFD"), "https://github.com/PolyMeilex/rfd"),
+    ];
+    ui.set_info_bibliotheken(ModelRc::new(VecModel::from(bibliotheken)));
+}
+
 /// Datei mit dem zugehörigen Programm öffnen (Tabellenkalkulation)
 fn extern_oeffnen(pfad: &Path) -> std::io::Result<()> {
     #[cfg(target_os = "windows")]
@@ -942,9 +1050,10 @@ fn heim() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// ~/Labelstudio bzw. C:\Users\Name\Labelstudio: Einstellungen und eigene Vorlagen
+/// ~/needalabel bzw. C:\Users\Name\needalabel: Einstellungen und eigene Vorlagen
+/// (übernimmt beim ersten Start den Ordner der früheren Fassung Labelstudio)
 fn ordner() -> PathBuf {
-    heim().join("Labelstudio")
+    needalabel_kern::profil::datenordner(&heim())
 }
 
 /// Fenstertitel: Dateiname, „•“ bei ungespeicherten Änderungen
@@ -956,7 +1065,7 @@ fn titel_setzen(ui: &Hauptfenster, z: &Zustand) {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Unbenannt".into());
     let punkt = if z.etikett != z.gespeichert { "• " } else { "" };
-    ui.set_fenster_titel(format!("{punkt}{name} – Labelstudio").into());
+    ui.set_fenster_titel(format!("{punkt}{name} – needalabel").into());
 }
 
 /// Etikett als Datei schreiben; danach gilt es als gespeichert.
@@ -980,7 +1089,7 @@ fn speichern_in(ui: &Hauptfenster, z: &mut Zustand, pfad: &Path) {
 fn datei_laden(ui: &Hauptfenster, z: &mut Zustand, pfad: &Path) {
     let gelesen = std::fs::read_to_string(pfad)
         .map_err(|e| e.to_string())
-        .and_then(|t| Etikett::aus_json(&t).map_err(|e| format!("kein Labelstudio-Etikett ({e})")));
+        .and_then(|t| Etikett::aus_json(&t).map_err(|e| format!("kein needalabel-Etikett ({e})")));
     match gelesen {
         Ok(e) => {
             z.gespeichert = e.clone();
@@ -1014,7 +1123,7 @@ fn oeffnen_dialog(w: slint::Weak<Hauptfenster>, z: Rc<RefCell<Zustand>>) {
         let Some(datei) = rfd::AsyncFileDialog::new()
             .set_title("Etikett öffnen")
             .set_directory(&ordner)
-            .add_filter("Labelstudio-Etikett", &["json", "JSON"])
+            .add_filter("needalabel-Etikett", &["json", "JSON"])
             .pick_file()
             .await
         else {
@@ -1042,7 +1151,7 @@ fn speichern_dialog(w: slint::Weak<Hauptfenster>, z: Rc<RefCell<Zustand>>) {
             .set_title("Etikett speichern unter")
             .set_directory(&ordner)
             .set_file_name(&name)
-            .add_filter("Labelstudio-Etikett", &["json"])
+            .add_filter("needalabel-Etikett", &["json"])
             .save_file()
             .await
         else {
@@ -1223,13 +1332,13 @@ fn druckerdaten_setzen(ui: &Hauptfenster, z: &mut Zustand, d: Option<Druckerdate
 
 /// Maße einer unbekannten Rolle im Hintergrund in der NIIMBOT-Cloud nachschlagen (je Rolle einmal
 /// je Sitzung; gesendet wird nur ihr Barcode). Gefunden: gemerkt wie mit „Größe merken“ und als
-/// Format übernommen. Im Bildschirmfoto-Modus ohne Netz; dort spielt `LABELSTUDIO_CLOUD=BxH`
+/// Format übernommen. Im Bildschirmfoto-Modus ohne Netz; dort spielt `NEEDALABEL_CLOUD=BxH`
 /// bzw. `=fehler` eine Antwort vor. Ergebnis: ob nachgeschlagen wird.
 fn rolle_nachschlagen(ui: &Hauptfenster, z: &mut Zustand, barcode: &str) -> bool {
     if !z.cloud_gefragt.insert(barcode.to_string()) {
         return false;
     }
-    let vorgespielt = if z.schreiben { None } else { Some(std::env::var("LABELSTUDIO_CLOUD").ok()) };
+    let vorgespielt = if z.schreiben { None } else { Some(std::env::var("NEEDALABEL_CLOUD").ok()) };
     if matches!(vorgespielt, Some(None)) {
         return false;
     }
@@ -1416,7 +1525,7 @@ fn ble_suchen(ui: &Hauptfenster) {
     ui.set_status("Suche NIIMBOT-Drucker über Bluetooth LE …".into());
     let w = ui.as_weak();
     std::thread::spawn(move || {
-        let ergebnis = labelstudio_kern::ble::suchen(Duration::from_secs(6));
+        let ergebnis = needalabel_kern::ble::suchen(Duration::from_secs(6));
         let _ = slint::invoke_from_event_loop(move || {
             let Some(ui) = w.upgrade() else { return };
             match ergebnis {
@@ -1603,7 +1712,7 @@ fn druckwerte_lesen(ui: &Hauptfenster, z: &mut Zustand) {
     if z.einstellungen.profil.modell.ist_band() {
         let b = &mut z.einstellungen.profil.band;
         match zahl(&ui.get_band_rand()) {
-            Some(r) if (labelstudio_kern::ptouch::MIN_RAND_MM..=30.0).contains(&r) => b.rand_mm = r,
+            Some(r) if (needalabel_kern::ptouch::MIN_RAND_MM..=30.0).contains(&r) => b.rand_mm = r,
             Some(_) => {
                 ui.set_band_rand(mm_text(b.rand_mm));
                 ui.set_status("Rand: 2,4 bis 30 mm (weniger als 2,4 mm schafft der Drucker nicht)".into());
@@ -1634,7 +1743,7 @@ fn neues_objekt(art: &str, x: f32, y: f32) -> Objekt {
         "barcode" => Objekt::Barcode(BarcodeObjekt {
             x_mm: x,
             y_mm: y,
-            inhalt: "LABELSTUDIO-001".into(),
+            inhalt: "NEEDALABEL-001".into(),
             code: Codeart::Code128,
             breite_mm: 60.0,
             hoehe_mm: 15.0,
@@ -2267,31 +2376,31 @@ fn bild_dialog(w: slint::Weak<Hauptfenster>, z: Rc<RefCell<Zustand>>, ersetzen: 
 fn main() -> Result<(), slint::PlatformError> {
     let ui = Hauptfenster::new()?;
 
-    // Selbstprüfung: LABELSTUDIO_FOTO=bild.ppm [LABELSTUDIO_REITER=0..4] [LABELSTUDIO_ART=0..3]
-    // [LABELSTUDIO_FRAGE=1 zeigt die Löschrückfrage]
+    // Selbstprüfung: NEEDALABEL_FOTO=bild.ppm [NEEDALABEL_REITER=0..4] [NEEDALABEL_ART=0..3]
+    // [NEEDALABEL_FRAGE=1 zeigt die Löschrückfrage] [NEEDALABEL_INFO=1 zeigt den Info-Dialog]
     // startet ohne gespeicherte Einstellungen, verbindet kein Bluetooth und schreibt nichts.
-    let foto = std::env::var("LABELSTUDIO_FOTO").ok();
+    let foto = std::env::var("NEEDALABEL_FOTO").ok();
     let mut einstellungen =
         if foto.is_some() { Einstellungen::default() } else { Einstellungen::laden(&einstellungen_pfad()) };
     if foto.is_some() {
         einstellungen.beim_start_verbinden = false;
-        // LABELSTUDIO_DRUCKER=0..3 wählt den Drucker (0 = D530 Pro, 1 = B1, 2 = PT-P300BT, 3 = Clabel S1)
-        if let Some(m) = std::env::var("LABELSTUDIO_DRUCKER").ok().and_then(|m| m.parse().ok()) {
+        // NEEDALABEL_DRUCKER=0..3 wählt den Drucker (0 = D530 Pro, 1 = B1, 2 = PT-P300BT, 3 = Clabel S1)
+        if let Some(m) = std::env::var("NEEDALABEL_DRUCKER").ok().and_then(|m| m.parse().ok()) {
             einstellungen.drucker_waehlen(Modell::aus_index(m));
         }
-        if let Some(art) = std::env::var("LABELSTUDIO_ART").ok().and_then(|a| a.parse().ok()) {
+        if let Some(art) = std::env::var("NEEDALABEL_ART").ok().and_then(|a| a.parse().ok()) {
             einstellungen.profil.anschluss.art = Anschlussart::aus_index(art);
         }
-        if let Some(r) = std::env::var("LABELSTUDIO_REITER").ok().and_then(|r| r.parse().ok()) {
+        if let Some(r) = std::env::var("NEEDALABEL_REITER").ok().and_then(|r| r.parse().ok()) {
             ui.set_reiter(r);
         }
-        // LABELSTUDIO_RASTER=mm schaltet das magnetische Raster ein
-        if let Some(r) = std::env::var("LABELSTUDIO_RASTER").ok().and_then(|r| r.replace(',', ".").parse::<f32>().ok()) {
+        // NEEDALABEL_RASTER=mm schaltet das magnetische Raster ein
+        if let Some(r) = std::env::var("NEEDALABEL_RASTER").ok().and_then(|r| r.replace(',', ".").parse::<f32>().ok()) {
             einstellungen.raster_an = true;
             einstellungen.raster_mm = r;
         }
-        // LABELSTUDIO_MENUE=x,y öffnet das Kontextmenü wie ein Rechtsklick an der Stelle (mm)
-        if let Some((x, y)) = std::env::var("LABELSTUDIO_MENUE").ok().and_then(|t| {
+        // NEEDALABEL_MENUE=x,y öffnet das Kontextmenü wie ein Rechtsklick an der Stelle (mm)
+        if let Some((x, y)) = std::env::var("NEEDALABEL_MENUE").ok().and_then(|t| {
             let (x, y) = t.split_once(',')?;
             Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?))
         }) {
@@ -2302,8 +2411,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             });
         }
-        // LABELSTUDIO_LISTENMENUE=Zeile öffnet das Menü wie ein Rechtsklick auf die Zeile der Objektliste
-        if let Some(zeile) = std::env::var("LABELSTUDIO_LISTENMENUE").ok().and_then(|t| t.trim().parse::<i32>().ok()) {
+        // NEEDALABEL_LISTENMENUE=Zeile öffnet das Menü wie ein Rechtsklick auf die Zeile der Objektliste
+        if let Some(zeile) = std::env::var("NEEDALABEL_LISTENMENUE").ok().and_then(|t| t.trim().parse::<i32>().ok()) {
             let w = ui.as_weak();
             slint::Timer::single_shot(Duration::from_millis(900), move || {
                 if let Some(ui) = w.upgrade() {
@@ -2311,7 +2420,15 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             });
         }
-        if std::env::var("LABELSTUDIO_FRAGE").is_ok() {
+        if std::env::var("NEEDALABEL_INFO").is_ok() {
+            let w = ui.as_weak();
+            slint::Timer::single_shot(Duration::from_millis(800), move || {
+                if let Some(ui) = w.upgrade() {
+                    ui.invoke_info_zeigen();
+                }
+            });
+        }
+        if std::env::var("NEEDALABEL_FRAGE").is_ok() {
             let w = ui.as_weak();
             slint::Timer::single_shot(Duration::from_millis(800), move || {
                 if let Some(ui) = w.upgrade() {
@@ -2394,8 +2511,8 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let mut z = z.borrow_mut();
         if foto.is_some() {
-            // Selbstprüfung: LABELSTUDIO_ETIKETT=datei.json [LABELSTUDIO_AUSWAHL=Index]
-            if let Some(e) = std::env::var("LABELSTUDIO_ETIKETT")
+            // Selbstprüfung: NEEDALABEL_ETIKETT=datei.json [NEEDALABEL_AUSWAHL=Index]
+            if let Some(e) = std::env::var("NEEDALABEL_ETIKETT")
                 .ok()
                 .and_then(|p| std::fs::read_to_string(p).ok())
                 .and_then(|t| Etikett::aus_json(&t).ok())
@@ -2403,7 +2520,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 z.gespeichert = e.clone();
                 z.etikett = e;
             }
-            z.auswahl = std::env::var("LABELSTUDIO_AUSWAHL")
+            z.auswahl = std::env::var("NEEDALABEL_AUSWAHL")
                 .ok()
                 .and_then(|i| i.parse().ok())
                 .filter(|&i| i < z.etikett.objekte.len());
@@ -2411,21 +2528,21 @@ fn main() -> Result<(), slint::PlatformError> {
         format_setzen(&ui, &z);
         raster_setzen(&ui, &z);
         alles_setzen(&ui, &mut z);
-        // Selbstprüfung: LABELSTUDIO_PDF=datei.pdf fügt ein PDF ein wie über den Dialog,
-        // LABELSTUDIO_ANSICHT=0..8 wählt die Zoomstufe (4 = eingepasst)
-        if let Some(p) = std::env::var("LABELSTUDIO_PDF").ok().filter(|_| foto.is_some()) {
+        // Selbstprüfung: NEEDALABEL_PDF=datei.pdf fügt ein PDF ein wie über den Dialog,
+        // NEEDALABEL_ANSICHT=0..8 wählt die Zoomstufe (4 = eingepasst)
+        if let Some(p) = std::env::var("NEEDALABEL_PDF").ok().filter(|_| foto.is_some()) {
             match bild_laden(Path::new(&p)) {
                 Ok(Geladen::Pdf { daten, seiten }) => pdf_einsetzen(&ui, &mut z, daten, &seiten, &p, false),
                 Ok(Geladen::Raster { .. }) => eprintln!("{p} ist kein PDF"),
                 Err(e) => eprintln!("{e}"),
             }
         }
-        if let Some(i) = std::env::var("LABELSTUDIO_ANSICHT").ok().and_then(|i| i.parse().ok()).filter(|_| foto.is_some()) {
+        if let Some(i) = std::env::var("NEEDALABEL_ANSICHT").ok().and_then(|i| i.parse().ok()).filter(|_| foto.is_some()) {
             ui.set_ansicht_index(i);
         }
-        // Selbstprüfung: LABELSTUDIO_AKTION=mitte_beide[;…] führt Menüaktionen am gewählten Objekt aus;
+        // Selbstprüfung: NEEDALABEL_AKTION=mitte_beide[;…] führt Menüaktionen am gewählten Objekt aus;
         // dazu „schieben:dx,dy“ (mm) und „massstab:Prozent“
-        if let Some(aktionen) = std::env::var("LABELSTUDIO_AKTION").ok().filter(|_| foto.is_some()) {
+        if let Some(aktionen) = std::env::var("NEEDALABEL_AKTION").ok().filter(|_| foto.is_some()) {
             for a in aktionen.split(';') {
                 let a = a.trim();
                 if let Some((dx, dy)) = a.strip_prefix("schieben:").and_then(|t| t.split_once(',')) {
@@ -2442,9 +2559,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
         }
-        if let Some(t) = std::env::var("LABELSTUDIO_TABELLE").ok().filter(|_| foto.is_some()) {
+        if let Some(t) = std::env::var("NEEDALABEL_TABELLE").ok().filter(|_| foto.is_some()) {
             tabelle_laden(&ui, &mut z, Path::new(&t), true);
-            z.vorschau_zeile = std::env::var("LABELSTUDIO_ZEILE").ok().and_then(|i| i.parse().ok());
+            z.vorschau_zeile = std::env::var("NEEDALABEL_ZEILE").ok().and_then(|i| i.parse().ok());
             serie_setzen(&ui, &z);
             vorschau_setzen(&ui, &z);
         }
@@ -2627,6 +2744,12 @@ fn main() -> Result<(), slint::PlatformError> {
         z.zieh_start = None;
         felder_setzen(&ui, &z);
         auswahl_setzen(&ui, &z);
+    });
+    info_setzen(&ui);
+    ui.on_link_oeffnen(|url| {
+        if let Err(e) = extern_oeffnen(Path::new(url.as_str())) {
+            eprintln!("{url} lässt sich nicht öffnen: {e}");
+        }
     });
     {
         let w = ui.as_weak();
@@ -2927,7 +3050,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if let (Some(b), Some(h), Some(l)) = (
             zahl(&ui.get_format_b())
                 .filter(|v| *v >= bmin && *v <= bmax)
-                .filter(|v| !modell.ist_band() || labelstudio_kern::ptouch::band(*v).is_some()),
+                .filter(|v| !modell.ist_band() || needalabel_kern::ptouch::band(*v).is_some()),
             zahl(&ui.get_format_h()).filter(|v| *v >= hmin && *v <= hmax),
             zahl(&ui.get_format_luecke()).filter(|v| *v >= 0.0),
         ) {
@@ -3264,15 +3387,15 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     if let Some(pfad) = foto {
-        // LABELSTUDIO_DRUCKERDATEN=1 (bekannte Rolle) bzw. 2 (unbekannte Rolle) spielt Daten eines
+        // NEEDALABEL_DRUCKERDATEN=1 (bekannte Rolle) bzw. 2 (unbekannte Rolle) spielt Daten eines
         // verbundenen B1 ein, 3 (9-mm-Band) bzw. 4 (kein Band, Deckel offen) die eines PT-P300BT,
         // 5 (bereit) bzw. 6 (Deckel offen, kein Papier) die eines Clabel S1, ohne Bluetooth
-        if let Some(art) = std::env::var("LABELSTUDIO_DRUCKERDATEN").ok().and_then(|i| i.parse::<u8>().ok()) {
+        if let Some(art) = std::env::var("NEEDALABEL_DRUCKERDATEN").ok().and_then(|i| i.parse::<u8>().ok()) {
             let w = ui.as_weak();
             slint::Timer::single_shot(Duration::from_millis(1000), move || {
                 let Some(ui) = w.upgrade() else { return };
                 if art >= 5 {
-                    let s = labelstudio_kern::clabel::Status(if art == 5 { 0 } else { 0x05 });
+                    let s = needalabel_kern::clabel::Status(if art == 5 { 0 } else { 0x05 });
                     ui.set_verbindung_stufe(if s.bereit() { 2 } else { 3 });
                     ui.set_verbindung_aktiv(true);
                     druckerdaten_melden(
@@ -3297,7 +3420,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     } else {
                         (roh[8], roh[9]) = (0x01, 0x10);
                     }
-                    let s = labelstudio_kern::ptouch::Status::aus(&roh).expect("gültiger Status");
+                    let s = needalabel_kern::ptouch::Status::aus(&roh).expect("gültiger Status");
                     ui.set_verbindung_stufe(if art == 3 { 2 } else { 3 });
                     ui.set_verbindung_aktiv(true);
                     druckerdaten_melden(
@@ -3313,7 +3436,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     );
                     return;
                 }
-                let rolle = labelstudio_kern::niimbot::Rfid {
+                let rolle = needalabel_kern::niimbot::Rfid {
                     vorhanden: true,
                     barcode: if art == 2 { "12345678".into() } else { "10262260".into() },
                     seriennummer: "PZ1G328306000147".into(),
@@ -3340,8 +3463,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 );
             });
         }
-        // LABELSTUDIO_UMSCHALTEN=0..1 wählt nach dem Start einen anderen Drucker wie in der Reiterleiste
-        if let Some(i) = std::env::var("LABELSTUDIO_UMSCHALTEN").ok().and_then(|i| i.parse::<i32>().ok()) {
+        // NEEDALABEL_UMSCHALTEN=0..1 wählt nach dem Start einen anderen Drucker wie in der Reiterleiste
+        if let Some(i) = std::env::var("NEEDALABEL_UMSCHALTEN").ok().and_then(|i| i.parse::<i32>().ok()) {
             let w = ui.as_weak();
             slint::Timer::single_shot(Duration::from_millis(600), move || {
                 if let Some(ui) = w.upgrade() {
@@ -3496,7 +3619,7 @@ mod tests {
         // zentrierter Text: die linke Umrissecke landet auf dem Raster, nicht der Ankerpunkt
         let mut o = neues_objekt("text", 33.3, 21.7);
         if let Objekt::Text(t) = &mut o {
-            t.ausrichtung = labelstudio_kern::etikett::Ausrichtung::Mitte;
+            t.ausrichtung = needalabel_kern::etikett::Ausrichtung::Mitte;
         }
         an_raster_legen(&e, &mut o, 2.0);
         let (ux, uy, ..) = zeichnen::umriss(&o);
@@ -3518,8 +3641,8 @@ mod tests {
 
     #[test]
     fn eigene_vorlagen_nach_den_formaten() {
-        let heim = std::env::temp_dir().join(format!("labelstudio-test-{}", std::process::id()));
-        let ordner = heim.join("Labelstudio").join("Vorlagen");
+        let heim = std::env::temp_dir().join(format!("needalabel-test-{}", std::process::id()));
+        let ordner = heim.join("needalabel").join("Vorlagen");
         std::fs::create_dir_all(&ordner).unwrap();
         std::fs::write(ordner.join("Zebra.json"), Etikett::leer(58.0, 60.0, 3.0).als_json()).unwrap();
         std::fs::write(ordner.join("apfel.json"), Etikett::beispiel().als_json()).unwrap();

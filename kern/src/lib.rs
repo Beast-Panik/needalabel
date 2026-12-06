@@ -1,4 +1,4 @@
-//! Druckkern von Labelstudio.
+//! Druckkern von needalabel.
 //!
 //! Kette: [`etikett::Etikett`] → [`zeichnen`] (Strich- und Grauebene, Auflösung des Druckers) →
 //! [`raster`] (Punktraster + Kennlinie) → [`tspl`] (BITMAP Modus 4 mit LZO, beim Clabel S1 roh) →
@@ -7,6 +7,8 @@
 //! [`dienst`] hält die Verbindung in einem eigenen Faden und überwacht sie.
 
 pub mod anschluss;
+pub mod bearbeiten;
+#[cfg_attr(target_os = "android", path = "ble_android.rs")]
 pub mod ble;
 pub mod bild;
 pub mod clabel;

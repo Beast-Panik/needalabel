@@ -1,16 +1,16 @@
 //! Testetikett über den Druckerdienst drucken – derselbe Weg wie der Knopf „Testetikett“.
 //!
-//!   cargo run -p labelstudio-kern --example testdruck -- bluetooth|cups|usb|netzwerk [BREITE HOEHE [LUECKE]]
+//!   cargo run -p needalabel-kern --example testdruck -- bluetooth|cups|usb|netzwerk [BREITE HOEHE [LUECKE]]
 //!
 //! Ohne Maße: 100 × 150 mm, Lücke 3 mm. Anschlusswerte wie im Standardprofil des D530 Pro.
 
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use labelstudio_kern::anschluss::Anschlussart;
-use labelstudio_kern::dienst::{Befehl, Druckerdienst, Meldung};
-use labelstudio_kern::profil::{Einstellungen, Modell};
-use labelstudio_kern::testetikett::{jetzt, testetikett};
+use needalabel_kern::anschluss::Anschlussart;
+use needalabel_kern::dienst::{Befehl, Druckerdienst, Meldung};
+use needalabel_kern::profil::{Einstellungen, Modell};
+use needalabel_kern::testetikett::{jetzt, testetikett};
 
 fn main() {
     let arg: Vec<String> = std::env::args().skip(1).collect();

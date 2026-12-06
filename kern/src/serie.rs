@@ -444,7 +444,7 @@ pub struct Datensatz {
     pub zeile: usize,
     pub gefuellt: Gefuellt,
     pub anzahl: u32,
-    /// unveränderte Beispielzeile einer von Labelstudio erzeugten Tabelle
+    /// unveränderte Beispielzeile einer von needalabel erzeugten Tabelle
     pub beispiel: bool,
 }
 

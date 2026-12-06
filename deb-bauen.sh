@@ -1,54 +1,61 @@
 #!/bin/bash
-# Baut das Debian-Paket dist/labelstudio_<Version>_amd64.deb (Ubuntu, Debian, Linux Mint …):
+# Baut das Debian-Paket dist/needalabel_<Version>_amd64.deb (Ubuntu, Debian, Linux Mint …):
 # Programm nach /usr/bin, Symbol und Eintrag im Anwendungsmenü, Lizenzhinweise.
 # Gebaut auf diesem Rechner, braucht es dieselbe oder eine neuere glibc (siehe Depends).
 #
 # Aufruf: bash deb-bauen.sh
-# Installieren: sudo apt install ./dist/labelstudio_<Version>_amd64.deb
+# Installieren: sudo apt install ./dist/needalabel_<Version>_amd64.deb
 set -euo pipefail
 umask 022
 cd "$(dirname "$0")"
 [ -f "$HOME/.cargo/env" ] && source "$HOME/.cargo/env"
 
 VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+# Debian sortiert „~“ vor die fertige Fassung: 0.2.0-alpha → 0.2.0~alpha < 0.2.0
+VERSION=${VERSION/-/\~}
 ARCH=$(dpkg --print-architecture)
-cargo build --release -p labelstudio
+source ./bau-pfade.sh
+pfade_umschreiben "$(pwd)"
+cargo build --release -p needalabel
+pfade_pruefen target/release/needalabel "$(pwd)"
 
 ARBEIT=$(mktemp -d)
 trap 'rm -rf "$ARBEIT"' EXIT
 P="$ARBEIT/paket"
-install -Dm755 target/release/labelstudio "$P/usr/bin/labelstudio"
-install -Dm644 app/symbol/labelstudio.svg "$P/usr/share/icons/hicolor/scalable/apps/labelstudio.svg"
-install -Dm644 app/symbol/labelstudio.png "$P/usr/share/icons/hicolor/256x256/apps/labelstudio.png"
-install -Dm644 THIRD_PARTY_NOTICES.md "$P/usr/share/doc/labelstudio/THIRD_PARTY_NOTICES.md"
-install -Dm644 kern/assets/schriften/LIZENZ-DejaVu.txt "$P/usr/share/doc/labelstudio/LIZENZ-DejaVu.txt"
+install -Dm755 target/release/needalabel "$P/usr/bin/needalabel"
+install -Dm644 app/symbol/needalabel.svg "$P/usr/share/icons/hicolor/scalable/apps/needalabel.svg"
+install -Dm644 app/symbol/needalabel.png "$P/usr/share/icons/hicolor/256x256/apps/needalabel.png"
+install -Dm644 THIRD_PARTY_NOTICES.md "$P/usr/share/doc/needalabel/THIRD_PARTY_NOTICES.md"
+install -Dm644 kern/assets/schriften/LIZENZ-DejaVu.txt "$P/usr/share/doc/needalabel/LIZENZ-DejaVu.txt"
 mkdir -p "$P/usr/share/applications"
-cat > "$P/usr/share/applications/labelstudio.desktop" <<EOF
+cat > "$P/usr/share/applications/needalabel.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Labelstudio
+Name=needalabel
 GenericName=Etikettendruck
 Comment=Etiketten gestalten und direkt drucken
-Exec=labelstudio
-Icon=labelstudio
+Exec=needalabel
+Icon=needalabel
 Terminal=false
 Categories=Office;
 Keywords=Etikett;Etiketten;Label;Drucker;Barcode;QR;
-StartupWMClass=labelstudio
+StartupWMClass=needalabel
 EOF
 
 # Fest gebundene Bibliotheken ermittelt dpkg-shlibdeps; die Oberfläche lädt X11/Wayland,
 # Tastatur und OpenGL erst zur Laufzeit nach – die stehen deshalb von Hand dabei.
 mkdir -p "$ARBEIT/debian"
-printf 'Source: labelstudio\n' > "$ARBEIT/debian/control"
-FEST=$(cd "$ARBEIT" && dpkg-shlibdeps -O "$P/usr/bin/labelstudio" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
+printf 'Source: needalabel\n' > "$ARBEIT/debian/control"
+FEST=$(cd "$ARBEIT" && dpkg-shlibdeps -O "$P/usr/bin/needalabel" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
 NACHGELADEN="libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libwayland-client0, libwayland-egl1, libegl1, libgl1"
 GROESSE=$(du -sk "$P/usr" | cut -f1)
 
 mkdir -p "$P/DEBIAN"
 cat > "$P/DEBIAN/control" <<EOF
-Package: labelstudio
+Package: needalabel
 Version: $VERSION
+Conflicts: labelstudio
+Replaces: labelstudio
 Architecture: $ARCH
 Maintainer: Beast-Panik <55361239+Beast-Panik@users.noreply.github.com>
 Installed-Size: $GROESSE
@@ -63,6 +70,6 @@ Description: Etiketten gestalten und direkt drucken
 EOF
 
 mkdir -p dist
-DEB="dist/labelstudio_${VERSION}_${ARCH}.deb"
+DEB="dist/needalabel_${VERSION}_${ARCH}.deb"
 dpkg-deb --root-owner-group --build "$P" "$DEB" >/dev/null
 echo "Fertig: $DEB ($(du -h "$DEB" | cut -f1))"

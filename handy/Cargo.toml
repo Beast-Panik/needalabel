@@ -1,0 +1,31 @@
+[package]
+name = "needalabel-handy"
+description = "needalabel fürs Handy (Android), zum Prüfen auch auf dem Rechner"
+# eigene Version: die Handy-Fassung erscheint unabhängig von der Desktop-Fassung;
+# bis auf Weiteres immer eine alpha-Fassung (der versionCode lässt den Zusatz weg)
+version = "0.1.6-alpha"
+edition.workspace = true
+
+[lib]
+name = "needalabel_handy"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "needalabel-handy"
+path = "src/main.rs"
+
+[dependencies]
+needalabel-kern = { path = "../kern" }
+slint = "1.19"
+
+# Dateidialoge nur zum Prüfen auf dem Rechner; auf dem Handy wählt das System die Dateien
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd = "0.18.0"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1.19", features = ["backend-android-activity-06"] }
+jni = "0.21"
+
+[build-dependencies]
+slint-build = "1.19"
+cc = "1"

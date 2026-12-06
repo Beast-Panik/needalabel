@@ -151,7 +151,7 @@ pub fn papierart_name(wert: u8) -> String {
     }
 }
 
-/// Wert für `05/11` zur Etikettenart in Labelstudio
+/// Wert für `05/11` zur Etikettenart in needalabel
 pub fn papierart_wert(art: crate::profil::Etikettenart) -> u8 {
     if art == crate::profil::Etikettenart::SchwarzeMarke { 2 } else { 0 }
 }

@@ -559,7 +559,7 @@ impl Etikett {
                 Objekt::Text(TextObjekt {
                     x_mm: 50.0,
                     y_mm: 8.0,
-                    inhalt: "Labelstudio".into(),
+                    inhalt: "needalabel".into(),
                     groesse_pt: 24.0,
                     fett: true,
                     ausrichtung: Ausrichtung::Mitte,

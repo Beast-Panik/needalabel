@@ -1,17 +1,17 @@
 //! Brother PT-P300BT über Bluetooth (SPP) prüfen.
 //!
-//!   cargo run -p labelstudio-kern --example pt -- info [ADRESSE]
+//!   cargo run -p needalabel-kern --example pt -- info [ADRESSE]
 //!     (verbindet, liest den Status, trennt – druckt nichts)
-//!   cargo run -p labelstudio-kern --example pt -- testbild AUSGABE.pbm [BREITE LAENGE]
+//!   cargo run -p needalabel-kern --example pt -- testbild AUSGABE.pbm [BREITE LAENGE]
 //!     (Druckbild des Band-Testetiketts so, wie es zum Drucker ginge)
-//!   cargo run -p labelstudio-kern --example pt -- testdruck [BREITE LAENGE]
+//!   cargo run -p needalabel-kern --example pt -- testdruck [BREITE LAENGE]
 //!     (druckt das Band-Testetikett über den Druckerdienst – DRUCKT WIRKLICH, kostet Band)
 
 use std::time::{Duration, Instant};
 
-use labelstudio_kern::profil::{Einstellungen, Modell};
-use labelstudio_kern::ptouch::PTouch;
-use labelstudio_kern::testetikett;
+use needalabel_kern::profil::{Einstellungen, Modell};
+use needalabel_kern::ptouch::PTouch;
+use needalabel_kern::testetikett;
 
 fn main() {
     let arg: Vec<String> = std::env::args().skip(1).collect();
@@ -22,7 +22,7 @@ fn main() {
             let p = Einstellungen::gespeichertes_profil(Modell::PtP300bt);
             let adresse = arg.get(1).cloned().unwrap_or(p.anschluss.bluetooth_mac.clone());
             let start = Instant::now();
-            let v = match labelstudio_kern::transport::Spp::verbinden(&adresse, p.anschluss.spp_kanal) {
+            let v = match needalabel_kern::transport::Spp::verbinden(&adresse, p.anschluss.spp_kanal) {
                 Ok(v) => v,
                 Err(e) => return eprintln!("Verbinden: {e} (eingeschaltet? mit dem Handy verbunden?)"),
             };
@@ -46,12 +46,12 @@ fn main() {
         Some("testbild") => {
             let p = Einstellungen::gespeichertes_profil(Modell::PtP300bt);
             let e = testetikett::bandetikett(zahl(2, 12.0), zahl(3, 50.0), &p, &testetikett::jetzt());
-            let bild = labelstudio_kern::druckbild(&e, &p);
+            let bild = needalabel_kern::druckbild(&e, &p);
             println!("{} Pins × {} Rasterzeilen", bild.breite, bild.hoehe);
             std::fs::write(&arg[1], bild.als_pbm()).expect("schreiben");
         }
         Some("testdruck") => {
-            use labelstudio_kern::dienst::{Befehl, Druckerdienst, Meldung};
+            use needalabel_kern::dienst::{Befehl, Druckerdienst, Meldung};
             let (b, l) = (zahl(1, 12.0), zahl(2, 50.0));
             let p = Einstellungen::gespeichertes_profil(Modell::PtP300bt);
             let e = testetikett::bandetikett(b, l, &p, &testetikett::jetzt());
