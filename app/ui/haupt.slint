@@ -36,6 +36,13 @@ export struct Datenzeile {
     meldung: string,
 }
 
+// Ein Treffer der Symbolbibliothek (Dialog „Symbol einfügen“)
+export struct SymbolKachel {
+    kennung: string,
+    name: string,
+    bild: image,
+}
+
 // Abzeichen im Stil von shields.io (Info-Dialog): grauer Name links, farbiger Wert rechts
 export struct Abzeichen {
     links: string,
@@ -505,6 +512,7 @@ export component Hauptfenster inherits Window {
 
     // ---------- Info-Dialog (setzt Rust beim Start) ----------
     in property <[Abzeichen]> info-abzeichen;
+    in property <[InfoEintrag]> info-lizenz;
     in property <[InfoEintrag]> info-drucker;
     in property <[InfoEintrag]> info-quellen;
     in property <[InfoEintrag]> info-bibliotheken;
@@ -573,6 +581,21 @@ export component Hauptfenster inherits Window {
     callback status-abfragen();
     callback bild-einfuegen();
     callback bild-waehlen();
+    // Symbolbibliothek: Rust sucht und liefert die Treffer seitenweise
+    in-out property <string> symbol-suche;
+    // −1 = alle Bereiche
+    in property <int> symbol-bereich: -1;
+    in property <[string]> symbol-bereiche: ["Kennzeichnung", "Allgemein", "Dinge", "Medizin", "Emoji"];
+    in-out property <bool> symbol-umriss;
+    in property <[SymbolKachel]> symbole;
+    in property <string> symbol-info;
+    in property <bool> symbol-mehr;
+    callback symbole-oeffnen();
+    callback symbol-suchen(string);
+    callback symbol-bereich-setzen(int);
+    callback symbol-umriss-geaendert();
+    callback symbol-mehr-zeigen();
+    callback symbol-einfuegen(string);
     callback als-spalte();
     callback qr-aus-tabelle();
     callback text-feld-umschalten();
@@ -638,6 +661,9 @@ export component Hauptfenster inherits Window {
     }
 
     // Rückfrage vor dem Löschen einer eigenen Vorlage öffnen
+    public function symbole-zeigen() {
+        symbole-dialog.show();
+    }
     public function info-zeigen() {
         info.show();
     }
@@ -795,6 +821,11 @@ export component Hauptfenster inherits Window {
                                 symbol: @image-url("symbole/qrcode.svg");
                                 text: "QR-Code";
                                 geklickt => { root.qr-einfuegen(); }
+                            }
+                            GrosserKnopf {
+                                symbol: @image-url("symbole/symbol.svg");
+                                text: "Symbol";
+                                geklickt => { root.symbole-oeffnen(); }
                             }
                             GrosserKnopf {
                                 symbol: @image-url("symbole/bild.svg");
@@ -2890,6 +2921,129 @@ export component Hauptfenster inherits Window {
         }
     }
 
+    // Symbolbibliothek: Suche, Bereiche, Raster; ein Klick fügt das Symbol ein und schließt.
+    // Die Kacheln sind hell wie das Etikett, damit die Motive so aussehen wie gedruckt.
+    symbole-dialog := PopupWindow {
+        width: min(780px, root.width - 40px);
+        height: min(660px, root.height - 60px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Rectangle {
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: #00000050;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: "Symbol einfügen";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: Palette.foreground;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "Schließen";
+                        clicked => { symbole-dialog.close(); }
+                    }
+                }
+                LineEdit {
+                    placeholder-text: "Suchen, deutsch oder englisch: Pfeil, Allergen, Kaffee, arrow …";
+                    text <=> root.symbol-suche;
+                    edited(t) => { root.symbol-suchen(t); }
+                    accepted(t) => { root.symbol-suchen(t); }
+                    init => { self.focus(); }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        text: "Alle";
+                        primary: root.symbol-bereich < 0;
+                        clicked => { root.symbol-bereich-setzen(-1); }
+                    }
+                    for b[i] in root.symbol-bereiche: Button {
+                        text: b;
+                        primary: root.symbol-bereich == i;
+                        clicked => { root.symbol-bereich-setzen(i); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    CheckBox {
+                        text: "Umriss";
+                        checked <=> root.symbol-umriss;
+                        toggled => { root.symbol-umriss-geaendert(); }
+                    }
+                }
+                Text {
+                    text: root.symbol-info;
+                    color: Palette.foreground.transparentize(0.35);
+                }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 10px;
+                        padding-right: 14px;
+                        symbol-raster := Rectangle {
+                            property <int> spalten: max(3, Math.floor((self.width + 8px) / 96px));
+                            property <length> kachel: (self.width - (self.spalten - 1) * 8px) / self.spalten;
+                            height: Math.ceil(root.symbole.length / self.spalten) * (self.kachel + 8px);
+                            for s[i] in root.symbole: Rectangle {
+                                x: Math.mod(i, symbol-raster.spalten) * (symbol-raster.kachel + 8px);
+                                y: Math.floor(i / symbol-raster.spalten) * (symbol-raster.kachel + 8px);
+                                width: symbol-raster.kachel;
+                                height: symbol-raster.kachel;
+                                border-radius: 6px;
+                                background: kachel-klick.pressed ? #d6d6d6 : #f4f4f4;
+                                border-width: kachel-klick.has-hover ? 2px : 1px;
+                                border-color: kachel-klick.has-hover ? Palette.accent-background : #00000018;
+                                Image {
+                                    x: (parent.width - self.width) / 2;
+                                    y: 8px;
+                                    width: parent.width * 0.56;
+                                    height: parent.width * 0.56;
+                                    source: s.bild;
+                                    image-fit: contain;
+                                }
+                                Text {
+                                    x: 4px;
+                                    y: parent.height - 22px;
+                                    width: parent.width - 8px;
+                                    height: 16px;
+                                    text: s.name;
+                                    color: #3a3a3a;
+                                    font-size: 10px;
+                                    horizontal-alignment: center;
+                                    overflow: elide;
+                                }
+                                kachel-klick := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.symbol-einfuegen(s.kennung);
+                                        symbole-dialog.close();
+                                    }
+                                }
+                            }
+                        }
+                        if root.symbol-mehr: HorizontalLayout {
+                            alignment: center;
+                            Button {
+                                text: "Weitere anzeigen";
+                                clicked => { root.symbol-mehr-zeigen(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Info: Kopf mit Symbol, Name und Abzeichen, darunter Drucker, Quellen und Bibliotheken.
     // AboutSlint muss bleiben (Lizenzbedingung der Slint-Gratislizenz), steht aber klein bei den Bibliotheken.
     info := PopupWindow {
@@ -2967,6 +3121,14 @@ export component Hauptfenster inherits Window {
                         padding-right: 18px;
                         spacing: 16px;
                         alignment: start;
+                        InfoAbschnitt {
+                            titel: "LIZENZ";
+                            for e[i] in root.info-lizenz: InfoZeile {
+                                e: e;
+                                erste: i == 0;
+                                geklickt(url) => { root.link-oeffnen(url); }
+                            }
+                        }
                         InfoAbschnitt {
                             titel: "DRUCKER";
                             for e[i] in root.info-drucker: InfoZeile {

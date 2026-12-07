@@ -1,0 +1,149 @@
+# Kennzeichnungssymbole: Datei <TAB> Name <TAB> weitere Suchwörter <TAB> Gruppe
+# „frei-von:<Datei>“ setzt das Symbol durchgestrichen in einen Kreis.
+# Herkunft: versand-*, lebensmittelkontakt, recycling-* eigene Zeichnungen (zeichnen.py);
+# allergen-* Erudus Icons (MIT); ghs-*, aiga-*, weee Wikimedia Commons (gemeinfrei).
+versand-zerbrechlich.svg	Zerbrechlich	Vorsicht Glas Bruch fragile handle with care Versand	Versand
+versand-oben.svg	Oben	diese Seite nach oben aufrecht Pfeile this way up Versand	Versand
+versand-naesse.svg	Vor Nässe schützen	trocken lagern Regen Schirm keep dry Versand	Versand
+versand-sonne.svg	Vor Sonne und Hitze schützen	Sonnenlicht Wärme kühl lagern keep away from heat sunlight Versand	Versand
+versand-vor-kaelte-schuetzen.svg	Vor Kälte schützen	Frost frostfrei Schneeflocke keep from freezing Versand	Versand
+versand-temperatur.svg	Temperaturgrenzen	Temperatur Lagertemperatur Thermometer temperature limits Versand	Versand
+versand-nicht-stapeln.svg	Nicht stapeln	nicht übereinander do not stack Versand	Versand
+versand-keine-haken.svg	Keine Haken verwenden	Haken verboten use no hooks Versand	Versand
+versand-schwerpunkt.svg	Schwerpunkt	Mitte centre of gravity Versand	Versand
+lebensmittelkontakt.svg	Für Lebensmittel geeignet	Lebensmittelkontakt lebensmittelecht Glas Gabel food safe food contact	Lebensmittel
+ghs-explos.svg	GHS01 Explosiv	Explosion explodierende Bombe Gefahrstoff Gefahrensymbol explosive	Gefahrstoffe
+ghs-flamme.svg	GHS02 Entzündbar	Flamme brennbar entzündlich feuergefährlich Gefahrstoff flammable	Gefahrstoffe
+ghs-rondflam.svg	GHS03 Brandfördernd	oxidierend Flamme über Kreis Gefahrstoff oxidising	Gefahrstoffe
+ghs-bottle.svg	GHS04 Gase unter Druck	Gasflasche Druckgas Gefahrstoff compressed gas	Gefahrstoffe
+ghs-acid.svg	GHS05 Ätzend	Säure korrosiv Gefahrstoff corrosive	Gefahrstoffe
+ghs-skull.svg	GHS06 Giftig	Totenkopf Gift sehr giftig Gefahrstoff toxic	Gefahrstoffe
+ghs-exclam.svg	GHS07 Achtung	reizend gesundheitsschädlich Ausrufezeichen Gefahrstoff harmful irritant	Gefahrstoffe
+ghs-silhouette.svg	GHS08 Gesundheitsgefahr	krebserregend gesundheitsgefährdend Gefahrstoff health hazard	Gefahrstoffe
+ghs-pollu.svg	GHS09 Umweltgefährlich	Umwelt Fisch Baum Gefahrstoff environmental hazard	Gefahrstoffe
+allergen-cereal.svg	Glutenhaltiges Getreide	Getreide Weizen Ähre Allergen cereal	Allergene
+allergen-gluten.svg	Gluten	Getreide Allergen	Allergene
+allergen-crustaceans.svg	Krebstiere	Krebs Krabbe Garnele Allergen crustaceans	Allergene
+allergen-eggs.svg	Eier	Ei Allergen eggs	Allergene
+allergen-fish.svg	Fisch	Allergen fish	Allergene
+allergen-peanuts.svg	Erdnüsse	Erdnuss Allergen peanuts	Allergene
+allergen-soya.svg	Soja	Sojabohne Allergen soya	Allergene
+allergen-milk.svg	Milch	Laktose Milchprodukt Allergen milk	Allergene
+allergen-nuts.svg	Schalenfrüchte	Nüsse Nuss Haselnuss Mandel Walnuss Allergen nuts	Allergene
+allergen-celery.svg	Sellerie	Allergen celery	Allergene
+allergen-mustard.svg	Senf	Allergen mustard	Allergene
+allergen-sesame.svg	Sesam	Sesamsamen Allergen sesame	Allergene
+allergen-so2.svg	Schwefeldioxid und Sulfite	Sulfit Schwefel SO2 Allergen sulphites	Allergene
+allergen-lupin.svg	Lupinen	Lupine Allergen lupin	Allergene
+allergen-molluscs.svg	Weichtiere	Muschel Schnecke Tintenfisch Allergen molluscs	Allergene
+allergen-vegan.svg	Vegan	pflanzlich vegan	Allergene
+allergen-vegetarian.svg	Vegetarisch	fleischlos vegetarian	Allergene
+allergen-halal.svg	Halal	halal	Allergene
+allergen-kosher.svg	Koscher	kosher	Allergene
+allergen-circle-cereal.svg	Glutenhaltiges Getreide (Kreis)	Getreide Weizen Allergen cereal	Allergene
+allergen-circle-gluten.svg	Gluten (Kreis)	Getreide Allergen	Allergene
+allergen-circle-crustaceans.svg	Krebstiere (Kreis)	Krebs Krabbe Allergen	Allergene
+allergen-circle-eggs.svg	Eier (Kreis)	Ei Allergen	Allergene
+allergen-circle-fish.svg	Fisch (Kreis)	Allergen	Allergene
+allergen-circle-peanuts.svg	Erdnüsse (Kreis)	Erdnuss Allergen	Allergene
+allergen-circle-soya.svg	Soja (Kreis)	Allergen	Allergene
+allergen-circle-milk.svg	Milch (Kreis)	Laktose Allergen	Allergene
+allergen-circle-nuts.svg	Schalenfrüchte (Kreis)	Nüsse Nuss Allergen	Allergene
+allergen-circle-celery.svg	Sellerie (Kreis)	Allergen	Allergene
+allergen-circle-mustard.svg	Senf (Kreis)	Allergen	Allergene
+allergen-circle-sesame.svg	Sesam (Kreis)	Allergen	Allergene
+allergen-circle-so2.svg	Schwefeldioxid und Sulfite (Kreis)	Sulfit Schwefel Allergen	Allergene
+allergen-circle-lupin.svg	Lupinen (Kreis)	Lupine Allergen	Allergene
+allergen-circle-molluscs.svg	Weichtiere (Kreis)	Muschel Allergen	Allergene
+allergen-circle-vegan.svg	Vegan (Kreis)	pflanzlich	Allergene
+allergen-circle-vegetarian.svg	Vegetarisch (Kreis)	fleischlos	Allergene
+allergen-circle-halal.svg	Halal (Kreis)	halal	Allergene
+allergen-circle-kosher.svg	Koscher (Kreis)	kosher	Allergene
+frei-von:allergen-gluten.svg	Glutenfrei	ohne Gluten frei von Gluten gluten free	Allergene
+frei-von:allergen-crustaceans.svg	Ohne Krebstiere	frei von Krebstieren crustacean free	Allergene
+frei-von:allergen-eggs.svg	Ohne Ei	eifrei frei von Eiern egg free	Allergene
+frei-von:allergen-fish.svg	Ohne Fisch	frei von Fisch fish free	Allergene
+frei-von:allergen-peanuts.svg	Ohne Erdnüsse	frei von Erdnüssen peanut free	Allergene
+frei-von:allergen-soya.svg	Ohne Soja	sojafrei frei von Soja soya free	Allergene
+frei-von:allergen-milk.svg	Ohne Milch	laktosefrei milchfrei frei von Milch milk free lactose free	Allergene
+frei-von:allergen-nuts.svg	Ohne Nüsse	nussfrei frei von Schalenfrüchten nut free	Allergene
+frei-von:allergen-celery.svg	Ohne Sellerie	frei von Sellerie celery free	Allergene
+frei-von:allergen-mustard.svg	Ohne Senf	frei von Senf mustard free	Allergene
+frei-von:allergen-sesame.svg	Ohne Sesam	frei von Sesam sesame free	Allergene
+frei-von:allergen-so2.svg	Ohne Sulfite	frei von Schwefeldioxid sulfitfrei sulphite free	Allergene
+frei-von:allergen-lupin.svg	Ohne Lupinen	frei von Lupinen lupin free	Allergene
+frei-von:allergen-molluscs.svg	Ohne Weichtiere	frei von Weichtieren mollusc free	Allergene
+recycling-01.svg	01 PET	Recyclingcode Kunststoff Polyethylenterephthalat Plastik Flasche	Recycling
+recycling-02.svg	02 PE-HD	Recyclingcode Kunststoff Polyethylen HDPE Plastik	Recycling
+recycling-03.svg	03 PVC	Recyclingcode Kunststoff Polyvinylchlorid Plastik	Recycling
+recycling-04.svg	04 PE-LD	Recyclingcode Kunststoff Polyethylen LDPE Folie Plastik	Recycling
+recycling-05.svg	05 PP	Recyclingcode Kunststoff Polypropylen Plastik	Recycling
+recycling-06.svg	06 PS	Recyclingcode Kunststoff Polystyrol Styropor Plastik	Recycling
+recycling-07.svg	07 O	Recyclingcode Kunststoff andere Plastik	Recycling
+recycling-20.svg	20 PAP	Recyclingcode Pappe Wellpappe Karton	Recycling
+recycling-21.svg	21 PAP	Recyclingcode Pappe Karton	Recycling
+recycling-22.svg	22 PAP	Recyclingcode Papier	Recycling
+recycling-40.svg	40 FE	Recyclingcode Stahl Eisen Blech Dose Metall	Recycling
+recycling-41.svg	41 ALU	Recyclingcode Aluminium Dose Metall	Recycling
+recycling-70.svg	70 GL	Recyclingcode Glas farblos Weißglas	Recycling
+recycling-71.svg	71 GL	Recyclingcode Glas grün Grünglas	Recycling
+recycling-72.svg	72 GL	Recyclingcode Glas braun Braunglas	Recycling
+recycling-81.svg	81 PAP/PE	Recyclingcode Verbund Papier Kunststoff	Recycling
+recycling-84.svg	84 C/PAP	Recyclingcode Verbund Getränkekarton Tetrapak	Recycling
+weee.svg	Nicht in den Hausmüll	Elektroschrott Elektrogerät durchgestrichene Mülltonne WEEE Batterie entsorgen	Recycling
+aiga-information.svg	Information	Auskunft i Info	Piktogramme
+aiga-exit.svg	Ausgang	Exit Notausgang	Piktogramme
+aiga-firstaid.svg	Erste Hilfe	Kreuz Sanitäter	Piktogramme
+aiga-fire-extinguisher.svg	Feuerlöscher	Brandschutz Löscher	Piktogramme
+aiga-toilets.svg	Toiletten	WC Toilette Damen Herren	Piktogramme
+aiga-toilets-men.svg	Herren	WC Toilette Männer	Piktogramme
+aiga-toilets-women.svg	Damen	WC Toilette Frauen	Piktogramme
+aiga-nursery.svg	Wickelraum	Baby Kinder Wickeln	Piktogramme
+aiga-drinkingfountain.svg	Trinkwasser	Trinkbrunnen Wasser	Piktogramme
+aiga-elevator.svg	Aufzug	Fahrstuhl Lift	Piktogramme
+aiga-escalator.svg	Rolltreppe	Rolltreppe	Piktogramme
+aiga-escalator-up.svg	Rolltreppe aufwärts	hoch	Piktogramme
+aiga-escalator-down.svg	Rolltreppe abwärts	runter	Piktogramme
+aiga-stairs.svg	Treppe	Stufen Treppenhaus	Piktogramme
+aiga-telephone.svg	Telefon	Fernsprecher	Piktogramme
+aiga-mail.svg	Post	Brief Briefkasten	Piktogramme
+aiga-restaurant.svg	Restaurant	Essen Gaststätte Besteck	Piktogramme
+aiga-coffeeshop.svg	Café	Kaffee Tasse	Piktogramme
+aiga-bar.svg	Bar	Cocktail Getränke	Piktogramme
+aiga-shops.svg	Geschäfte	Laden Einkaufen	Piktogramme
+aiga-cashier.svg	Kasse	bezahlen Kassierer	Piktogramme
+aiga-currencyexchange.svg	Geldwechsel	Wechselstube Währung	Piktogramme
+aiga-ticketpurchase.svg	Fahrkarten	Ticketverkauf Tickets	Piktogramme
+aiga-lostandfound.svg	Fundbüro	Fundsachen	Piktogramme
+aiga-coatcheck.svg	Garderobe	Mantel Kleiderbügel	Piktogramme
+aiga-baggagelockers.svg	Gepäckschließfächer	Schließfach Gepäck	Piktogramme
+aiga-baggage-check-in.svg	Gepäckaufgabe	Gepäck Koffer	Piktogramme
+aiga-waitingroom.svg	Warteraum	Wartebereich	Piktogramme
+aiga-hotelinformation.svg	Hotelinformation	Hotel Unterkunft	Piktogramme
+aiga-litterdisposal.svg	Abfall	Mülleimer Müll	Piktogramme
+aiga-parking.svg	Parken	Parkplatz P	Piktogramme
+aiga-noparking.svg	Parken verboten	Parkverbot	Piktogramme
+aiga-nosmoking.svg	Rauchen verboten	Rauchverbot Nichtraucher	Piktogramme
+aiga-smoking.svg	Raucherbereich	Rauchen erlaubt	Piktogramme
+aiga-noentry.svg	Kein Zutritt	Zutritt verboten Durchgang verboten	Piktogramme
+aiga-nodogs.svg	Hunde verboten	Hundeverbot	Piktogramme
+aiga-bus.svg	Bus	Bushaltestelle	Piktogramme
+aiga-taxi.svg	Taxi	Taxistand	Piktogramme
+aiga-carrental.svg	Autovermietung	Mietwagen	Piktogramme
+aiga-railtransportation.svg	Bahn	Zug Bahnhof	Piktogramme
+aiga-watertransportation.svg	Schiff	Fähre Boot	Piktogramme
+aiga-airtransportation.svg	Flugzeug	Flughafen Luftverkehr	Piktogramme
+aiga-heliport.svg	Hubschrauberlandeplatz	Hubschrauber	Piktogramme
+aiga-groundtransportation.svg	Bus und Bahn	Bodenverkehr Nahverkehr	Piktogramme
+aiga-departingflights.svg	Abflug	Flug Abreise	Piktogramme
+aiga-arrivingflights.svg	Ankunft	Flug Landung	Piktogramme
+aiga-customs.svg	Zoll	Zollkontrolle	Piktogramme
+aiga-immigration.svg	Einreise	Passkontrolle	Piktogramme
+aiga-uparrow.svg	Pfeil nach oben	geradeaus	Piktogramme
+aiga-downarrow.svg	Pfeil nach unten	runter	Piktogramme
+aiga-leftarrow.svg	Pfeil nach links	links	Piktogramme
+aiga-rightarrow.svg	Pfeil nach rechts	rechts	Piktogramme
+aiga-forwardandleftarrow.svg	Pfeil schräg links	links vorne	Piktogramme
+aiga-forwardandrightarrow.svg	Pfeil schräg rechts	rechts vorne	Piktogramme
+aiga-leftanddownarrow.svg	Pfeil schräg links unten	links unten	Piktogramme
+aiga-rightanddownarrow.svg	Pfeil schräg rechts unten	rechts unten	Piktogramme

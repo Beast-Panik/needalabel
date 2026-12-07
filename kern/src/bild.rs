@@ -1,8 +1,10 @@
-//! Bilder auf dem Etikett: einbetten (Raster verkleinert als Graustufen-PNG, PDF unverändert,
-//! jeweils in Base64), aus Datei laden (für Bildspalten im Seriendruck) und für den Druck abtasten.
+//! Bilder auf dem Etikett: einbetten (Raster verkleinert als Graustufen-PNG, PDF und SVG
+//! unverändert, jeweils in Base64), aus Datei laden (für Bildspalten im Seriendruck) und für den
+//! Druck abtasten.
 //!
-//! PDF-Seiten werden mit `hayro` (MIT/Apache-2.0) gezeichnet – so fein, wie das Objekt auf dem
-//! Etikett groß ist, in Stufen von 2^¼, damit nicht jede kleine Größenänderung neu zeichnet.
+//! PDF-Seiten werden mit `hayro` (MIT/Apache-2.0) gezeichnet, SVG-Grafiken (auch die Symbole aus
+//! [`crate::symbole`]) mit `resvg` (MIT/Apache-2.0) – so fein, wie das Objekt auf dem Etikett
+//! groß ist, in Stufen von 2^¼, damit nicht jede kleine Größenänderung neu zeichnet.
 //! Dekodierte Bilder werden zwischengespeichert, damit Ziehen und Seriendruck flüssig bleiben.
 
 use std::collections::HashMap;
@@ -192,6 +194,133 @@ fn gedreht(bild: &GrayAlphaImage, drehung: u16) -> GrayAlphaImage {
     }
 }
 
+/// Ist das eine SVG-Grafik? (kein bekanntes Rasterformat, „<svg“ in den ersten 4 KiB)
+pub fn ist_svg(bytes: &[u8]) -> bool {
+    if ist_pdf(bytes) || image::guess_format(bytes).is_ok() {
+        return false;
+    }
+    bytes[..bytes.len().min(4096)].windows(4).any(|w| w == b"<svg")
+}
+
+/// Schriften für Text in SVG-Grafiken: die eingebauten, auch für jede unbekannte Schriftart
+fn svg_schriften() -> Arc<resvg::usvg::fontdb::Database> {
+    static S: OnceLock<Arc<resvg::usvg::fontdb::Database>> = OnceLock::new();
+    S.get_or_init(|| {
+        let mut db = resvg::usvg::fontdb::Database::new();
+        db.load_font_data(crate::zeichnen::DEJAVU.to_vec());
+        db.load_font_data(crate::zeichnen::DEJAVU_FETT.to_vec());
+        db.set_serif_family("DejaVu Sans");
+        db.set_sans_serif_family("DejaVu Sans");
+        db.set_cursive_family("DejaVu Sans");
+        db.set_fantasy_family("DejaVu Sans");
+        db.set_monospace_family("DejaVu Sans");
+        Arc::new(db)
+    })
+    .clone()
+}
+
+fn svg_baum(bytes: &[u8]) -> Result<resvg::usvg::Tree, String> {
+    let mut o = resvg::usvg::Options::default();
+    o.fontdb = svg_schriften();
+    o.font_family = "DejaVu Sans".into();
+    resvg::usvg::Tree::from_data(bytes, &o).map_err(|e| format!("SVG nicht lesbar: {e}"))
+}
+
+/// Größe einer SVG-Grafik (Breite, Höhe) in ihren eigenen Einheiten
+pub fn svg_groesse(r: &Rohdaten) -> Result<(f32, f32), String> {
+    static S: OnceLock<Mutex<HashMap<String, (f32, f32)>>> = OnceLock::new();
+    let speicher = S.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(g) = speicher.lock().ok().and_then(|s| s.get(&r.schluessel).copied()) {
+        return Ok(g);
+    }
+    let g = svg_baum(&r.bytes)?.size();
+    let g = (g.width(), g.height());
+    if let Ok(mut s) = speicher.lock() {
+        if s.len() > 256 {
+            s.clear();
+        }
+        s.insert(r.schluessel.clone(), g);
+    }
+    Ok(g)
+}
+
+/// SVG-Grafik etwa `skala`-fach zeichnen (Graustufen, Transparenz bleibt); genau auf ganze
+/// Pixel gestreckt, damit am Rand keine halb durchsichtige Zeile entsteht
+fn svg_zeichnen(bytes: &[u8], skala: f32) -> Result<GrayAlphaImage, String> {
+    let baum = svg_baum(bytes)?;
+    let g = baum.size();
+    let b = (g.width() * skala).round().max(1.0) as u32;
+    let h = (g.height() * skala).round().max(1.0) as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(b, h).ok_or("SVG-Grafik ist zu groß")?;
+    let t = resvg::tiny_skia::Transform::from_scale(b as f32 / g.width(), h as f32 / g.height());
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| resvg::render(&baum, t, &mut pixmap.as_mut())))
+    .map_err(|_| "SVG-Grafik ließ sich nicht zeichnen".to_string())?;
+    let mut grau = GrayAlphaImage::new(b, h);
+    for (q, p) in pixmap.pixels().iter().zip(grau.pixels_mut()) {
+        let c = q.demultiply();
+        let l = 0.299 * c.red() as f32 + 0.587 * c.green() as f32 + 0.114 * c.blue() as f32;
+        *p = image::LumaA([l.round().clamp(0.0, 255.0) as u8, c.alpha()]);
+    }
+    Ok(grau)
+}
+
+/// Gezeichnete SVG-Grafiken: viele kleine (Symbole), aber höchstens 48 MiB zusammen
+fn svg_speicher(schluessel: String, laden: impl FnOnce() -> Result<GrayAlphaImage, String>) -> Result<Graubild, String> {
+    static S: OnceLock<Mutex<Vec<(String, Graubild)>>> = OnceLock::new();
+    let speicher = S.get_or_init(|| Mutex::new(Vec::new()));
+    if let Ok(mut s) = speicher.lock() {
+        if let Some(i) = s.iter().position(|(k, _)| *k == schluessel) {
+            // zuletzt benutzt nach hinten
+            let eintrag = s.remove(i);
+            let bild = eintrag.1.clone();
+            s.push(eintrag);
+            return Ok(bild);
+        }
+    }
+    let bild = Arc::new(laden()?);
+    if let Ok(mut s) = speicher.lock() {
+        s.push((schluessel, bild.clone()));
+        let mut summe: usize = s.iter().map(|(_, b)| b.as_raw().len()).sum();
+        while s.len() > 1 && (s.len() > 64 || summe > 48 << 20) {
+            summe -= s.remove(0).1.as_raw().len();
+        }
+    }
+    Ok(bild)
+}
+
+/// Vorschau einer SVG-Grafik für Auswahllisten: schwarz auf transparent, mittig in einem
+/// Quadrat von `kante` Pixeln (RGBA, nicht vormultipliziert)
+pub fn svg_vorschau(bytes: &[u8], kante: u32) -> Result<image::RgbaImage, String> {
+    let baum = svg_baum(bytes)?;
+    let g = baum.size();
+    let f = kante as f32 / g.width().max(g.height());
+    let (dx, dy) = ((kante as f32 - g.width() * f) / 2.0, (kante as f32 - g.height() * f) / 2.0);
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(kante.max(1), kante.max(1)).ok_or("Vorschau zu groß")?;
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let t = resvg::tiny_skia::Transform::from_row(f, 0.0, 0.0, f, dx, dy);
+        resvg::render(&baum, t, &mut pixmap.as_mut())
+    }))
+    .map_err(|_| "SVG-Grafik ließ sich nicht zeichnen".to_string())?;
+    let mut bild = image::RgbaImage::new(pixmap.width(), pixmap.height());
+    for (q, p) in pixmap.pixels().iter().zip(bild.pixels_mut()) {
+        let c = q.demultiply();
+        let l = (0.299 * c.red() as f32 + 0.587 * c.green() as f32 + 0.114 * c.blue() as f32).round() as u8;
+        *p = image::Rgba([l, l, l, c.alpha()]);
+    }
+    Ok(bild)
+}
+
+/// SVG-Grafik zum Einbetten: prüfen und unverändert in Base64; liefert auch die Größe
+/// (Breite, Höhe) in ihren eigenen Einheiten.
+pub fn svg_einbetten(bytes: &[u8]) -> Result<(String, (f32, f32)), String> {
+    let daten = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let r = rohdaten_eingebettet(&daten)?;
+    let groesse = svg_groesse(&r)?;
+    // einmal klein zeichnen: scheitert das, gar nicht erst einfügen
+    graubild(&r, 0, 0, (64.0, 64.0))?;
+    Ok((daten, groesse))
+}
+
 /// Rasterbild (PNG, JPEG …) dekodieren; sehr große Bilder werden verkleinert.
 fn raster(r: &Rohdaten) -> Result<Graubild, String> {
     zwischengespeichert(format!("{}:raster", r.schluessel), || {
@@ -225,6 +354,20 @@ pub fn graubild(r: &Rohdaten, seite: u32, drehung: u16, ziel_px: (f32, f32)) -> 
             Ok(if drehung == 0 { bild } else { gedreht(&bild, drehung) })
         });
     }
+    if ist_svg(&r.bytes) {
+        let (bw, bh) = svg_groesse(r)?;
+        let (zb, zh) = if quer { (ziel_px.1, ziel_px.0) } else { ziel_px };
+        let kante = bw.max(bh);
+        // mindestens 64 Pixel an der längeren Seite, höchstens wie bei PDF-Seiten
+        let soll = (zb / bw).max(zh / bh).max(64.0 / kante);
+        let stufe = 2f32.powf((soll.log2() * 4.0).ceil() / 4.0);
+        let skala = stufe.min(MAX_PDF_KANTE / kante);
+        let schluessel = format!("{}:svg:{skala:.4}:d{drehung}", r.schluessel);
+        return svg_speicher(schluessel, || {
+            let bild = svg_zeichnen(&r.bytes, skala)?;
+            Ok(if drehung == 0 { bild } else { gedreht(&bild, drehung) })
+        });
+    }
     let bild = raster(r)?;
     if drehung == 0 {
         return Ok(bild);
@@ -240,6 +383,9 @@ pub fn pruefen(r: &Rohdaten, seite: u32) -> Result<(), String> {
             return Err(format!("PDF hat nur {} Seite{}", seiten.len(), if seiten.len() == 1 { "" } else { "n" }));
         }
         return Ok(());
+    }
+    if ist_svg(&r.bytes) {
+        return svg_groesse(r).map(|_| ());
     }
     raster(r).map(|_| ())
 }
@@ -257,6 +403,10 @@ pub fn originalgroesse(r: &Rohdaten, seite: u32, drehung: u16) -> Option<(f32, f
 pub fn seitenverhaeltnis(r: &Rohdaten, seite: u32, drehung: u16) -> Option<f32> {
     let (b, h) = match originalgroesse(r, seite, drehung) {
         Some(g) => g,
+        None if ist_svg(&r.bytes) => {
+            let (b, h) = svg_groesse(r).ok()?;
+            if drehung % 180 == 90 { (h, b) } else { (b, h) }
+        }
         None => {
             let g = raster(r).ok()?;
             let (b, h) = (g.width() as f32, g.height() as f32);
@@ -405,6 +555,42 @@ pub(crate) mod tests {
         assert!(helligkeit(&d, 0.0, 0.0, 10.0, 10.0) < 0.05);
         assert!(helligkeit(&d, 0.0, d.height() as f32 - 10.0, 10.0, d.height() as f32) > 0.95);
         assert!(pdf_einbetten(b"%PDF-1.4 kaputt").is_err());
+    }
+
+    #[test]
+    fn svg_zeichnen_drehen_und_text() {
+        // 40 × 20 Einheiten, linke Hälfte schwarz, rechts Text in einer unbekannten Schrift
+        let svg = br#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20">
+            <rect width="20" height="20" fill="currentColor"/>
+            <text x="22" y="15" font-family="Gibt Es Nicht" font-size="14">A</text></svg>"#;
+        assert!(ist_svg(svg) && !ist_pdf(svg));
+        let (daten, groesse) = svg_einbetten(svg).unwrap();
+        assert_eq!(groesse, (40.0, 20.0));
+        let r = rohdaten_eingebettet(&daten).unwrap();
+        assert_eq!(originalgroesse(&r, 0, 0), None);
+        assert_eq!(seitenverhaeltnis(&r, 0, 0), Some(2.0));
+        assert_eq!(seitenverhaeltnis(&r, 0, 90), Some(0.5));
+        assert!(pruefen(&r, 0).is_ok());
+        // gestuft mindestens so fein wie verlangt
+        let g = graubild(&r, 0, 0, (500.0, 0.0)).unwrap();
+        assert!(g.width() >= 500 && g.width() < 500 * 6 / 5, "{}", g.width());
+        assert!(helligkeit(&g, 0.0, 0.0, 20.0, 20.0) < 0.05);
+        // Text gezeichnet (Ersatzschrift), Rest durchsichtig = Papier
+        let (b, h) = (g.width() as f32, g.height() as f32);
+        assert!(helligkeit(&g, b * 0.55, 0.0, b, h) < 0.97, "Text fehlt");
+        assert!(helligkeit(&g, b * 0.55, 0.0, b * 0.57, h * 0.1) > 0.99);
+        // 90° im Uhrzeigersinn: links wird oben
+        let d = graubild(&r, 0, 90, (0.0, 500.0)).unwrap();
+        assert!(d.height() > d.width());
+        assert!(helligkeit(&d, 0.0, 0.0, 10.0, 10.0) < 0.05);
+        assert!(helligkeit(&d, 0.0, d.height() as f32 - 3.0, 3.0, d.height() as f32) > 0.9);
+        // Vorschau quadratisch, Inhalt mittig
+        let v = svg_vorschau(svg, 48).unwrap();
+        assert_eq!(v.dimensions(), (48, 48));
+        assert_eq!(v.get_pixel(5, 2)[3], 0);
+        assert!(v.get_pixel(5, 24)[3] > 200 && v.get_pixel(5, 24)[0] < 20);
+        assert!(svg_einbetten(b"<svg kaputt").is_err());
+        assert!(!ist_svg(b"\x89PNG\r\n\x1a\n<svg"));
     }
 
     #[test]

@@ -10,6 +10,7 @@ mod datei;
 mod drucker;
 mod plattform;
 mod seriendruck;
+mod symbole;
 mod zeit;
 
 use std::cell::RefCell;
@@ -1347,9 +1348,9 @@ fn versions_abzeichen(version: &str) -> Abzeichen {
 
 /// Lizenzabzeichen: frei (grün), Copyleft (orange), sonstige (grau)
 fn lizenz_abzeichen(lizenz: &str) -> Abzeichen {
-    let farbe = if lizenz.contains("GPL") {
+    let farbe = if lizenz.contains("GPL") || lizenz.contains("BY-SA") {
         SHIELD_ORANGE
-    } else if ["MIT", "Apache", "BSD", "Unlicense", "Bitstream"].iter().any(|w| lizenz.contains(w)) {
+    } else if ["MIT", "Apache", "BSD", "Unlicense", "Bitstream", "CC0", "Unicode", "gemeinfrei"].iter().any(|w| lizenz.contains(w)) {
         SHIELD_GRUEN
     } else {
         SHIELD_GRAU
@@ -1397,21 +1398,48 @@ fn info_setzen(ui: &Handyfenster) {
         .collect();
     ui.set_info_drucker(ModelRc::new(VecModel::from(drucker)));
 
+    // needalabel selbst: freie Software unter der AGPL (LICENSE), Quellcode auf GitHub
+    let lizenz = vec![
+        info_eintrag(
+            "needalabel",
+            "Freie Software: nutzen, weitergeben und ändern nach der GNU Affero General Public License 3.0 oder neuer. Ohne jede Gewährleistung.",
+            "AGPL-3.0-or-later",
+            "",
+            "https://www.gnu.org/licenses/agpl-3.0.html",
+        ),
+        InfoEintrag {
+            name: "Quellcode".into(),
+            beschreibung: "github.com/Beast-Panik/needalabel · fremder Code und Symbole: THIRD_PARTY_NOTICES.md".into(),
+            abzeichen: ModelRc::default(),
+            url: "https://github.com/Beast-Panik/needalabel".into(),
+        },
+    ];
+    ui.set_info_lizenz(ModelRc::new(VecModel::from(lizenz)));
+
     // übernommener Code und Daten (siehe THIRD_PARTY_NOTICES.md)
     let quellen = vec![
         info_eintrag("niimbluelib", "NIIMBOT-Protokoll und Bluetooth-Dienst des B1", "MIT", "", "https://github.com/MultiMote/niimbluelib"),
         info_eintrag("niimdesk", "QR-Inhaltstypen, Druckablauf beim NIIMBOT", "MIT", "", ""),
         info_eintrag("ptdesk", "P-touch-Protokoll des Brother PT-P300BT", "MIT", "", ""),
         info_eintrag("DejaVu Sans", "Schrift auf den Etiketten", "Bitstream Vera", "", "https://dejavu-fonts.github.io"),
+        info_eintrag("Material Symbols", "Symbole „Allgemein“ (Google)", "Apache-2.0", "", "https://github.com/google/material-design-icons"),
+        info_eintrag("Material Design Icons", "Symbole „Dinge“ (Pictogrammers)", "Apache-2.0", "", "https://pictogrammers.com"),
+        info_eintrag("Health Icons", "Symbole „Medizin“ (Resolve to Save Lives)", "CC0-1.0", "", "https://healthicons.org"),
+        info_eintrag("OpenMoji", "Symbole „Emoji“ – All emojis designed by OpenMoji, the open-source emoji and icon project", "CC BY-SA 4.0", "", "https://openmoji.org"),
+        info_eintrag("Unicode CLDR", "Deutsche Namen der Emoji", "Unicode-3.0", "", "https://cldr.unicode.org"),
+        info_eintrag("Erudus Icons", "Allergen-Symbole", "MIT", "", "https://github.com/Erudus/erudus-icons"),
+        info_eintrag("Wikimedia Commons", "GHS-Gefahrenpiktogramme, AIGA-Piktogramme, WEEE-Zeichen", "gemeinfrei", "", "https://commons.wikimedia.org"),
     ];
     ui.set_info_quellen(ModelRc::new(VecModel::from(quellen)));
 
     // nur, was in der Handy-Fassung steckt (kein btleplug, rfd, ureq, keine Tabellen)
     let bibliotheken = vec![
-        info_eintrag("Slint", "Oberfläche", "Slint Royalty-free 2.0", env!("NL_V_SLINT"), "https://slint.dev"),
+        info_eintrag("Slint", "Oberfläche", "GPL-3.0-only", env!("NL_V_SLINT"), "https://slint.dev"),
         info_eintrag("jni", "Brücke zu Android (Bluetooth, Links)", "MIT OR Apache-2.0", env!("NL_V_JNI"), "https://github.com/jni-rs/jni-rs"),
         info_eintrag("image", "Bilder einlesen", "MIT OR Apache-2.0", env!("NL_V_IMAGE"), "https://github.com/image-rs/image"),
         info_eintrag("hayro", "PDF-Seiten als Bild", "Apache-2.0 OR MIT", env!("NL_V_HAYRO"), "https://github.com/LaurenzV/hayro"),
+        info_eintrag("resvg", "SVG-Grafiken und Symbole zeichnen", "Apache-2.0 OR MIT", env!("NL_V_RESVG"), "https://github.com/linebender/resvg"),
+        info_eintrag("flate2", "Symbolbibliothek entpacken", "MIT OR Apache-2.0", env!("NL_V_FLATE2"), "https://github.com/rust-lang/flate2-rs"),
         info_eintrag("ab_glyph", "Schrift rastern", "Apache-2.0", env!("NL_V_AB_GLYPH"), "https://github.com/alexheretic/ab-glyph"),
         info_eintrag("qrcode", "QR-Codes", "MIT OR Apache-2.0", env!("NL_V_QRCODE"), "https://github.com/kennytm/qrcode-rust"),
         info_eintrag("barcoders", "Strichcodes", "MIT OR Apache-2.0", env!("NL_V_BARCODERS"), "https://github.com/buntine/barcoders"),
@@ -1437,11 +1465,13 @@ fn umgebung<T: std::str::FromStr>(name: &str) -> Option<T> {
 /// Startet die Oberfläche und läuft, bis sie geschlossen wird.
 ///
 /// Selbsttest auf dem Rechner (schreibt nichts, verbindet nichts):
-/// `NEEDALABEL_FOTO=bild.ppm [NEEDALABEL_SEITE=0|1|2 (2 = Info)] [NEEDALABEL_BLATT=0..7]
+/// `NEEDALABEL_FOTO=bild.ppm [NEEDALABEL_SEITE=0|1|2 (2 = Info)] [NEEDALABEL_BLATT=0..8]
 /// [NEEDALABEL_DRUCKER=0..3] [NEEDALABEL_ETIKETT=datei.json] [NEEDALABEL_AUSWAHL=Index]
 /// [NEEDALABEL_GERAETE="Name=Adresse;…"] [NEEDALABEL_STATUS=Text] [NEEDALABEL_HOEHE=Pixel]
 /// [NEEDALABEL_ZIEHEN=dx,dy[,faktor] (mit NEEDALABEL_AUSWAHL: mitten im Zug)]
 /// [NEEDALABEL_WAEHLEN=bild|bild_etikett|oeffnen|tabelle NEEDALABEL_DATEI=pfad [NEEDALABEL_ZEILE=n]]
+/// [Blatt 8: NEEDALABEL_SUCHE=Text NEEDALABEL_BEREICH=0..4 NEEDALABEL_UMRISS=1]
+/// [NEEDALABEL_SYMBOL=Kennung (Symbol einfügen)]
 /// cargo run -p needalabel-handy`
 pub fn starten() -> Result<(), slint::PlatformError> {
     let foto = std::env::var("NEEDALABEL_FOTO").ok();
@@ -2568,6 +2598,9 @@ pub fn starten() -> Result<(), slint::PlatformError> {
         ui.set_blatt(0);
     });
 
+    // ---- Symbolbibliothek
+    symbole::einrichten(&ui, &z);
+
     // ---- Info
     info_setzen(&ui);
     ui.on_link_oeffnen(|url| plattform::link_oeffnen(&url));
@@ -2664,6 +2697,23 @@ pub fn starten() -> Result<(), slint::PlatformError> {
             ui.window().set_size(slint::LogicalSize::new(390.0, h));
         }
         drop(zz);
+        // Symbolbibliothek: Blatt 8 mit Suche, Bereich und Umriss; NEEDALABEL_SYMBOL fügt ein
+        if umgebung::<i32>("NEEDALABEL_BLATT") == Some(8) {
+            if let Some(b) = umgebung::<i32>("NEEDALABEL_BEREICH") {
+                ui.invoke_symbol_bereich_setzen(b);
+            }
+            if umgebung::<u8>("NEEDALABEL_UMRISS") == Some(1) {
+                ui.invoke_symbol_umriss_schalten();
+            }
+            if let Ok(t) = std::env::var("NEEDALABEL_SUCHE") {
+                ui.set_symbol_suche(t.clone().into());
+                ui.invoke_symbol_suchen(t.into());
+            }
+            ui.invoke_symbole_oeffnen();
+        }
+        if let Ok(k) = std::env::var("NEEDALABEL_SYMBOL") {
+            ui.invoke_symbol_einfuegen(k.into());
+        }
         // Dateiauswahl nachstellen (die Datei kommt aus NEEDALABEL_DATEI)
         if let Ok(was) = std::env::var("NEEDALABEL_WAEHLEN") {
             datei::waehlen(&ui, &z, &was);

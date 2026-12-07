@@ -101,6 +101,8 @@ fn verfolgen(ui: &Handyfenster, z: &Rc<RefCell<Zustand>>) {
 enum Geladen {
     Raster { daten: String, b: u32, h: u32, strich: bool },
     Pdf { daten: String, seiten: Vec<(f32, f32)> },
+    /// SVG-Grafik, Größe in ihren eigenen Einheiten
+    Svg { daten: String, b: f32, h: f32, strich: bool },
 }
 
 /// Bilddatei verkleinert einbetten oder PDF unverändert einbetten (wie am Rechner)
@@ -112,6 +114,14 @@ fn bild_laden(pfad: &Path) -> Result<Geladen, String> {
             return Err("Das PDF hat keine Seiten".into());
         }
         return Ok(Geladen::Pdf { daten, seiten });
+    }
+    if bild::ist_svg(&bytes) {
+        let (daten, (b, h)) = bild::svg_einbetten(&bytes)?;
+        let strich = bild::rohdaten_eingebettet(&daten)
+            .and_then(|r| bild::graubild(&r, 0, 0, (256.0, 256.0)))
+            .map(|g| bild::strichbild(&g))
+            .unwrap_or(true);
+        return Ok(Geladen::Svg { daten, b, h, strich });
     }
     let (daten, b, h) = bild::einbetten(&bytes)?;
     let strich = bild::aus_daten(&daten).map(|g| bild::strichbild(&g)).unwrap_or(false);
@@ -196,24 +206,49 @@ fn einsetzen(z: &mut Zustand, g: Geladen, name: &str, auftrag: Auftrag) -> Strin
             }
             let mut b = BildObjekt { daten, darstellung, ..BildObjekt::neu(0.0, 0.0, pb as f32, ph as f32) };
             b.merkmale.name = objektname(name);
-            if auftrag == Auftrag::BildEtikett {
-                bearbeiten::bild_einpassen(&mut b, ansicht);
-                z.etikett.objekte.push(Objekt::Bild(b));
-                z.auswahl = Some(z.etikett.objekte.len() - 1);
-            } else {
-                // wie am Rechner: höchstens 40 mm, mit Rand zum Etikett
-                let (eb, eh) = ansicht;
-                let rand = 10.0_f32.min(eb / 5.0).min(eh / 5.0);
-                let max_b = (eb - 2.0 * rand).clamp(5.0, 40.0);
-                let max_h = (eh - 2.0 * rand).clamp(5.0, 40.0);
-                let f = (max_b / pb as f32).min(max_h / ph as f32);
-                let runden = |v: f32| ((v * 2.0).round() / 2.0).max(2.0);
-                (b.x_mm, b.y_mm, b.breite_mm, b.hoehe_mm) = (rand, rand, runden(pb as f32 * f), runden(ph as f32 * f));
-                crate::hinzufuegen(z, Objekt::Bild(b));
-            }
+            platzieren(z, b, auftrag, ansicht);
             format!("Bild „{name}“ eingefügt ({pb} × {ph} Pixel, Druck als {art})")
         }
+        Geladen::Svg { daten, b: sb, h: sh, strich } => {
+            let darstellung = if strich { Bilddarstellung::Strich } else { Bilddarstellung::Graustufen };
+            if ersetzen {
+                let Some(Objekt::Bild(b)) = z.auswahl.and_then(|i| z.etikett.objekte.get_mut(i)) else { return String::new() };
+                b.daten = daten;
+                if !serie::hat_platzhalter(&b.datei) {
+                    b.datei.clear();
+                }
+                (b.seite, b.darstellung, b.seitenverhaeltnis) = (0, darstellung, true);
+                if let Some(a) = needalabel_kern::zeichnen::bild_seitenverhaeltnis(b) {
+                    b.hoehe_mm = b.breite_mm / a;
+                }
+                return format!("Vektorgrafik „{name}“ eingesetzt");
+            }
+            let mut b = BildObjekt { daten, darstellung, ..BildObjekt::neu(0.0, 0.0, sb, sh) };
+            b.merkmale.name = objektname(name);
+            platzieren(z, b, auftrag, ansicht);
+            format!("Vektorgrafik „{name}“ eingefügt – bleibt in jeder Größe scharf")
+        }
     }
+}
+
+/// Neues Bild aufs Etikett: als neues Etikett eingepasst, sonst wie am Rechner höchstens
+/// 40 mm groß mit Rand zum Etikett
+fn platzieren(z: &mut Zustand, mut b: BildObjekt, auftrag: Auftrag, ansicht: (f32, f32)) {
+    if auftrag == Auftrag::BildEtikett {
+        bearbeiten::bild_einpassen(&mut b, ansicht);
+        z.etikett.objekte.push(Objekt::Bild(b));
+        z.auswahl = Some(z.etikett.objekte.len() - 1);
+        return;
+    }
+    let (pb, ph) = (b.breite_mm, b.hoehe_mm);
+    let (eb, eh) = ansicht;
+    let rand = 10.0_f32.min(eb / 5.0).min(eh / 5.0);
+    let max_b = (eb - 2.0 * rand).clamp(5.0, 40.0);
+    let max_h = (eh - 2.0 * rand).clamp(5.0, 40.0);
+    let f = (max_b / pb).min(max_h / ph);
+    let runden = |v: f32| ((v * 2.0).round() / 2.0).max(2.0);
+    (b.x_mm, b.y_mm, b.breite_mm, b.hoehe_mm) = (rand, rand, runden(pb * f), runden(ph * f));
+    crate::hinzufuegen(z, Objekt::Bild(b));
 }
 
 /// Etikett aus einer Datei: als neues Etikett unter „Meine Etiketten“ öffnen

@@ -6,6 +6,8 @@ members = ["kern", "app", "handy"]
 # Bis auf Weiteres immer eine alpha-Fassung
 version = "0.2.0-alpha"
 edition = "2021"
+# Freie Software: GNU Affero General Public License 3.0 oder neuer (LICENSE)
+license = "AGPL-3.0-or-later"
 
 # Abhängigkeiten und den Druckkern auch im Entwicklungsbau optimieren,
 # damit Zeichnen und Rastern beim Ziehen flüssig bleiben.

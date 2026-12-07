@@ -48,7 +48,7 @@ fn info_angaben() {
     }
     for kiste in [
         "slint", "btleplug", "image", "qrcode", "barcoders", "ab_glyph", "hayro", "calamine",
-        "rust_xlsxwriter", "csv", "rfd", "ureq", "lzokay-native", "webpki-roots",
+        "rust_xlsxwriter", "csv", "rfd", "ureq", "lzokay-native", "webpki-roots", "resvg", "flate2",
     ] {
         let v = versionen.get(kiste).cloned().unwrap_or_default();
         println!("cargo:rustc-env=NL_V_{}={v}", kiste.replace('-', "_").to_uppercase());

@@ -74,7 +74,7 @@ fn info_angaben() {
             }
         }
     }
-    for kiste in ["slint", "jni", "image", "hayro", "ab_glyph", "qrcode", "barcoders", "lzokay-native"] {
+    for kiste in ["slint", "jni", "image", "hayro", "resvg", "flate2", "ab_glyph", "qrcode", "barcoders", "lzokay-native"] {
         let v = fest.get(kiste).or(letzte.get(kiste)).cloned().unwrap_or_default();
         println!("cargo:rustc-env=NL_V_{}={v}", kiste.replace('-', "_").to_uppercase());
     }

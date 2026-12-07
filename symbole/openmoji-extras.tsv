@@ -1,0 +1,407 @@
+E000	Goldfisch
+E001	Esel
+E002	Mohnblume
+E003	Reh
+E004	Orca, Schwertwal
+E006	Narwal
+E007	Belugawal
+E008	Schweinswal
+E009	Taube
+E010	Ara, Papagei
+E011	Mikrobe
+E2C0	Eisberg
+E2C1	Treibeis
+E2C2	Treibeis, zerbrochen
+E2C3	Polarstation
+E2C4	Eisbohrkern
+E2C6	Schelfeis
+E2C7	Schelfeis, schmelzend
+E2C8	Polarforscher
+E2C9	Polarforscher
+E2CA	Polarforscherin
+E2CB	Ölpest
+E2CC	Fabrik, Abgase
+E2CD	Solarenergie
+E2CE	Fleischkonsum
+E2CF	Auto, Abgase
+E2D0	Meeresspiegelanstieg
+E2D1	Windenergie, Windrad
+E2D2	Mehrwegtasche, Stoffbeutel
+E2D3	Atommüll, radioaktiver Abfall
+E2D4	Atomkraftwerk
+E2D5	Atomkraftwerk, Ruine
+E2D6	Geigerzähler
+E2D7	Kerntechniker
+E2D8	Kerntechnikerin
+E2D9	Strahlenschutz
+E2DA	Atombombe
+E080	Sammelplatz
+E081	Sammelplatz, Gruppe
+E082	Anweisung der Behörden
+E083	anderen helfen
+E084	Ducken, Schützen, Festhalten
+E085	evakuieren
+E086	senkrecht evakuieren
+E087	nach unten evakuieren
+E088	in Schutzraum evakuieren
+E089	Gebäudebrand
+E08A	Waldbrand
+E08B	Brand, evakuieren
+E08C	Tsunami-Warnung
+E08D	Vulkan-Warnung
+E08E	Feuerwarnung
+E08F	Behörde
+E090	Erste Hilfe
+E091	markierter Ort
+E092	markiertes Gebäude
+E093	Behördengebäude
+E094	Wegweiser
+E095	Handy-Info
+E096	Handy-Nachricht
+E097	Ladestecker
+E098	Schutzraum
+E099	Vulkanausbruch
+E09A	Vulkanasche
+E09B	Tsunami
+E09C	Erdbeben
+E09E	Lawine
+E09F	Hochwasser, Überschwemmung
+E0A0	Norden
+E0A1	Funkübertragung
+E0A2	SOS, Schablone
+E0A3	OK, Schablone
+E0A4	Nein, Schablone
+E0A5	Warnstreifen
+E0A6	Warnstreifen, rechts
+E0A7	Pfeil rechts abbiegen
+E0A8	Notausgang, Tür
+E0A9	Standortmarkierung
+E0AA	Stecker
+E0AB	Zeitschaltuhr, Timer
+E0AC	Person mit Mundschutz
+E0AC-200D-2640-FE0F	Frau mit Mundschutz
+E0AC-200D-2642-FE0F	Mann mit Mundschutz
+E0AD	in die Armbeuge niesen
+E0AD-200D-2640-FE0F	Frau niest in die Armbeuge
+E0AD-200D-2642-FE0F	Mann niest in die Armbeuge
+E0AE	Oberfläche desinfizieren
+E0AF	Quarantäne
+E0B0	Abstand halten
+E0B1	Desinfektionsspray
+E0B2	Hände waschen
+E0B3	Fieber messen
+E0B4	medizinische Handschuhe
+E0C0	halbe Orange
+E0C1	Maultasche
+E0C2	Linsen mit Spätzle
+E0C3	Brezel
+E0C4	Granatapfel
+E0C5	Latte macchiato
+E0C6	Kaffeebohne
+E0C7	Kuchen
+E0C8	Champignon, braun
+E0C9	Champignon, weiß
+E0CA	Brotlaib
+E0CB	Glasflasche
+E0CC	Plastikflasche
+E340	Gärtner
+E341	Gärtnerin
+E342	Gartenhandschuhe
+E343	Rasenmäher
+E344	Schubkarre
+E345	Spaten
+E346	Kelle, Pflanzschaufel
+E347	Axt
+E348	Säge
+E300	Ärztin
+E301	Arzt
+E302	Krankenschwester, Pflegerin
+E303	Krankenpfleger
+E305	Tabletten
+E306	Pflaster
+E307	Medikamente
+E308	EKG, Herzkurve
+E309	Notfalltasche
+E30A	Patientenakte
+E30B	Patientenklemmbrett
+E30C	Infusion, Tropf
+E30D	Bluttransfusion
+E30E	Tupferzange
+E30F	Wärmflasche
+E312	Leber
+E313	Magen
+E314	Dickdarm
+E315	Darm
+E316	Niere
+E318	Pinzette
+E319	Gehirn
+E31A	Bettwäsche
+E31B	Verbandwechsel
+E31C	Augenschmerzen
+E31D	Kopfschmerzen
+E31E	Ohrenschmerzen
+E31F	Beinbruch
+E320	Knieschmerzen
+E321	Rückenschmerzen
+E322	Gelenkschmerzen
+E324	Fieberthermometer
+E325	Verbandschere
+E326	Krücken
+E327	Rollstuhl
+E328	Trage
+E329	CT, Computertomografie
+E32B	Waage
+E100	tippen
+E101	doppelt tippen
+E102	Drei-Finger-Bedienung
+E103	verschieben
+E104	blättern
+E105	wischen
+E106	waagerecht blättern
+E107	Seite verschieben
+E108	nach links wischen
+E109	nach oben wischen
+E10A	nach rechts wischen
+E10B	nach unten wischen
+E10C	Finger drückt Knopf
+E10D	Ausgang
+E140	Verbandskasten, Erste Hilfe
+E141	Sessel
+E142	Bild
+E143	Feuerzeug
+E144	Steckdose
+E145	Guy-Fawkes-Maske
+E146	Spätzlepresse
+E147	Namensschild
+E148	Kehrwoche
+E14A	Motorradhelm
+E150	Espressomaschine
+E151	Kaffeepresse, French Press
+E152	Espressokocher
+E153	Milchkännchen
+E154	Kaffeemaschine
+E155	Filterkaffeemaschine
+E156	Kaffeemühle
+E157	Springreiten
+1F468-200D-1FAA9	DJ
+1F469-200D-1FAA9	DJ, Frau
+1F9D1-200D-1FAA9	DJ
+E181	betrunkene Person
+E182	Person mit Hund, Gassi
+E184	Reiten
+E185	Barista
+E186	Barista
+E187	Barista, Frau
+E189	Windsurfen
+E420	Pride, Regenbogen
+E421	lesbisch
+E422	schwul
+E423	bisexuell
+E424	pansexuell
+E425	asexuell
+E426	demisexuell
+E427	graysexuell
+E428	polysexuell
+E429	aroace
+E42A	aromantisch
+E42B	Polyamorie
+E42C	BDSM
+E42D	intergeschlechtlich
+E42E	nichtbinär
+E42F	genderfluid
+E430	genderqueer
+E431	agender
+E432	Demigirl
+E433	Demiboy
+E434	demigender
+E435	bigender
+E280	erschöpftes Gesicht
+E281	ungläubiges Gesicht
+E282	niedergeschlagenes Gesicht
+E283	genervtes Gesicht mit Zunge
+1FBC6-200D-1F457	Strichfigur mit Kleid, Arme hoch
+1FBC7-200D-1F457	Strichfigur mit Kleid, nach links geneigt
+1FBC8-200D-1F457	Strichfigur mit Kleid, nach rechts geneigt
+2B21-FE0F-200D-1F308	Regenbogen-Sechseck
+E380	kein Händeschütteln
+E381	Newsfeed, RSS
+E1C0	Drahtmodell, Entwurf
+E1C1	Code-Editor
+E1C2	selbstfahrendes Auto
+E1C3	Schalter
+E1C4	Überwachung, Kamera
+E1C6	erweiterte Realität
+E1C7	LED, Leuchtdiode
+E1C8	Motor
+E1C9	Einplatinenrechner
+E1CA	virtuelle Realität, VR-Brille
+E1CB	Kabel
+E1CC	Tablet
+E1CD	GPS
+E1CE	Smartwatch
+E1CF	Waschmaschine
+E1D0	Bluetooth-Sender
+E1D1	Tastatur
+E1D2	Drohne
+E1D3	Mikrocontroller
+E1D4	Draht
+E1D5	Potentiometer
+E1D6	Solarzelle
+E1D7	Schaltkreis, Platine
+E1D8	QR-Code
+E1D9	Barcode, Strichcode
+E1DA	KI-Hand
+E200	Kantine, Cafeteria
+E201	Notausgang
+E202	Treppe, Treppenhaus
+E203	Stadt
+E204	Aufzug
+E205	Eiffelturm
+E206	Parkhaus
+E207	Schwäbisch Gmünd, Forum Gold und Silber
+E208	Schwäbisch Gmünd, Fünfknopfturm
+E209	Schwäbisch Gmünd, Rathaus
+E20A	Stuttgart, Fernsehturm
+E20B	Raumfähre
+E20C	Wiener Kaffeehaus
+E20D	Schwarzes Loch
+E20E	Berg im Nebel
+E20F	Cheopspyramide
+E210	Koloss von Rhodos
+E211	Hängende Gärten von Babylon
+E212	Leuchtturm von Alexandria
+E213	Mausoleum von Halikarnassos
+E214	Zeusstatue von Olympia
+E215	Artemistempel
+E216	Moai, Osterinsel
+E240	Markierung
+E241	Umschalter
+E242	Standortmarkierung
+E243	Waage
+E244	Fortbewegung
+E245	Umschalter, Zustand B
+E246	Gespräch, Personen
+E247	Sicherheit
+E248	Chats
+E249	Zusammenarbeit
+E24A	Interview
+E24B	kompliziert
+E24C	einfach
+E24D	zurück
+E24E	schließen
+E24F	weiter
+E250	Menü
+E251	hochladen
+E252	herunterladen
+E253	teilen
+E254	WLAN
+E255	kopieren
+E256	Kontakte
+E257	Filter
+E258	Mauszeiger
+E259	Details
+E25A	halten
+E25B	duplizieren
+E25C	speichern
+E25D	bearbeiten
+E25E	Startknopf
+E25F	hinzufügen
+E260	Archiv
+E261	Übersicht
+E262	löschen
+E263	Kommentar
+E264	mehr Informationen
+E265	sortieren
+E266	Posteingang
+E267	verfassen
+E268	Kontakt hinzufügen
+E269	Link
+1F1E6	Buchstabe A
+1F1E7	Buchstabe B
+1F1E8	Buchstabe C
+1F1E9	Buchstabe D
+1F1EA	Buchstabe E
+1F1EB	Buchstabe F
+1F1EC	Buchstabe G
+1F1ED	Buchstabe H
+1F1EE	Buchstabe I
+1F1EF	Buchstabe J
+1F1F0	Buchstabe K
+1F1F1	Buchstabe L
+1F1F2	Buchstabe M
+1F1F3	Buchstabe N
+1F1F4	Buchstabe O
+1F1F5	Buchstabe P
+1F1F6	Buchstabe Q
+1F1F7	Buchstabe R
+1F1F8	Buchstabe S
+1F1F9	Buchstabe T
+1F1FA	Buchstabe U
+1F1FB	Buchstabe V
+1F1FC	Buchstabe W
+1F1FD	Buchstabe X
+1F1FE	Buchstabe Y
+1F1FF	Buchstabe Z
+1F10D	Null im Kreis, durchgestrichen
+1F10E	Pfeil gegen den Uhrzeigersinn im Kreis
+1F10F	Dollar im Kreis, durchgestrichen
+1F12F	Copyleft
+1F16D	CC im Kreis, Creative Commons
+1F16E	C im Kreis, durchgestrichen
+1F16F	Person im Kreis, Namensnennung
+1F260	chinesisches Glückssymbol Fu
+1F261	chinesisches Glückssymbol Lu
+1F262	chinesisches Glückssymbol Shou
+1F263	chinesisches Glückssymbol Xi
+1F264	chinesisches Glückssymbol Shuangxi
+1F265	chinesisches Glückssymbol Cai
+1F431-200D-1F4BB	Hackerkatze
+1FBC5	Strichmännchen
+1FBC6	Strichmännchen, Arme hoch
+1FBC7	Strichmännchen, nach links geneigt
+1FBC8	Strichmännchen, nach rechts geneigt
+1FBC9	Strichfigur mit Kleid
+20E3	Tastenrahmen
+2120	Dienstleistungsmarke
+229C	Gleichheitszeichen im Kreis
+23FB	Ein-Aus-Symbol, Stand-by
+23FC	Ein-Aus-Schalter
+23FD	Einschalten
+23FE	Ruhezustand, Mond
+25E7	Quadrat, links schwarz
+25E8	Quadrat, rechts schwarz
+25E9	Quadrat, oben links schwarz
+25EA	Quadrat, unten rechts schwarz
+25ED	Dreieck, links schwarz
+25EE	Dreieck, rechts schwarz
+2605	Stern, schwarz
+2654	Schach, König weiß
+2655	Schach, Dame weiß
+2656	Schach, Turm weiß
+2657	Schach, Läufer weiß
+2658	Schach, Springer weiß
+2659	Schach, Bauer weiß
+265A	Schach, König schwarz
+265B	Schach, Dame schwarz
+265C	Schach, Turm schwarz
+265D	Schach, Läufer schwarz
+265E	Schach, Springer schwarz
+2B0C	Pfeil links-rechts
+2B0D	Pfeil hoch-runter
+2B1F	Fünfeck, schwarz
+2B20	Fünfeck, weiß
+2B21	Sechseck, weiß
+2B22	Sechseck, schwarz
+2B23	Sechseck waagerecht, schwarz
+2B24	großer Kreis, schwarz
+2B2E	Ellipse senkrecht, schwarz
+2B2F	Ellipse senkrecht, weiß
+2B58	dicker Kreis
+2B8F	U-Pfeil gegen den Uhrzeigersinn
+2BBA	überlappende Quadrate, weiß
+2BBB	überlappende Quadrate, weiß und schwarz
+2BBC	überlappende Quadrate, schwarz
+2BC3	Achteck waagerecht, schwarz
+2BC4	Achteck, schwarz
+2BEA	Stern, links schwarz
+2BEB	Stern, rechts schwarz

@@ -58,6 +58,12 @@ export struct Kachel {
     info: string,
     bild: image,
 }
+// Ein Treffer der Symbolbibliothek (Blatt Symbole)
+export struct SymbolKachel {
+    kennung: string,
+    name: string,
+    bild: image,
+}
 
 // Abzeichen im Stil von shields.io (Info-Seite): grauer Name links, farbiger Wert rechts
 export struct Abzeichen {
@@ -638,6 +644,29 @@ component TabellenKnopf inherits Rectangle {
     }
 }
 
+// Wählbarer Chip in einer waagerecht schiebbaren Reihe (Bereiche der Symbolbibliothek)
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> gewaehlt;
+    callback geklickt;
+    width: beschriftung.preferred-width + 28px;
+    height: 38px;
+    border-radius: self.height / 2;
+    background: gewaehlt ? Farben.akzent-blass : (ta.pressed ? #3a3a3a : Farben.feld);
+    border-width: gewaehlt ? 0 : 1px;
+    border-color: Farben.linie;
+    beschriftung := Text {
+        text: root.text;
+        color: gewaehlt ? Farben.akzent-text : Farben.text;
+        font-size: 14px;
+        font-weight: gewaehlt ? 600 : 400;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        clicked => { root.geklickt(); }
+    }
+}
+
 // Haken zum Wählen eines Datensatzes
 component Haken inherits Rectangle {
     in property <bool> an;
@@ -741,7 +770,8 @@ export component Handyfenster inherits Window {
     // 0 = Startseite, 1 = Arbeitsfläche, 2 = Info
     in-out property <int> seite: 0;
     // 0 = kein Blatt, 1 = Drucker, 2 = Objekt bearbeiten, 3 = Format, 4 = Objektliste,
-    // 5 = Etikett (Raster, Datei …), 6 = Aktionen für das gewählte Objekt, 7 = Seriendruck
+    // 5 = Etikett (Raster, Datei …), 6 = Aktionen für das gewählte Objekt, 7 = Seriendruck,
+    // 8 = Symbole
     in-out property <int> blatt: 0;
 
     in property <string> titel: "Etikett";
@@ -911,6 +941,7 @@ export component Handyfenster inherits Window {
 
     // Info-Seite (setzt Rust beim Start)
     in property <[Abzeichen]> info-abzeichen;
+    in property <[InfoEintrag]> info-lizenz;
     in property <[InfoEintrag]> info-drucker;
     in property <[InfoEintrag]> info-quellen;
     in property <[InfoEintrag]> info-bibliotheken;
@@ -999,6 +1030,22 @@ export component Handyfenster inherits Window {
     callback datei-speichern();
 
     callback blatt-schliessen();
+
+    // Symbolbibliothek (Blatt 8): Rust sucht und liefert die Treffer seitenweise
+    in-out property <string> symbol-suche;
+    // −1 = alle Bereiche
+    in property <int> symbol-bereich: -1;
+    in property <[string]> symbol-bereiche: ["Kennzeichnung", "Allgemein", "Dinge", "Medizin", "Emoji"];
+    in property <bool> symbol-umriss;
+    in property <[SymbolKachel]> symbole;
+    in property <string> symbol-info;
+    in property <bool> symbol-mehr;
+    callback symbole-oeffnen();
+    callback symbol-suchen(string);
+    callback symbol-bereich-setzen(int);
+    callback symbol-umriss-schalten();
+    callback symbol-mehr-zeigen();
+    callback symbol-einfuegen(string);
 
     property <length> rand-oben: root.safe-area-insets.top;
     property <length> rand-unten: max(root.safe-area-insets.bottom, 0px);
@@ -1262,6 +1309,14 @@ export component Handyfenster inherits Window {
                     }
                 }
                 // ---- Abschnitte
+                InfoAbschnitt {
+                    titel: "LIZENZ";
+                    for e[i] in root.info-lizenz: InfoZeile {
+                        e: e;
+                        erste: i == 0;
+                        geklickt(url) => { root.link-oeffnen(url); }
+                    }
+                }
                 InfoAbschnitt {
                     titel: "DRUCKER";
                     for e[i] in root.info-drucker: InfoZeile {
@@ -1529,6 +1584,7 @@ export component Handyfenster inherits Window {
                 Werkzeug { text: "Fläche"; symbol: @image-url("../../app/ui/symbole/flaeche.svg"); geklickt => { root.einfuegen("flaeche"); } }
                 Werkzeug { text: "Barcode"; symbol: @image-url("../../app/ui/symbole/barcode.svg"); geklickt => { root.einfuegen("barcode"); } }
                 Werkzeug { text: "QR-Code"; symbol: @image-url("../../app/ui/symbole/qrcode.svg"); geklickt => { root.einfuegen("qr"); } }
+                Werkzeug { text: "Symbol"; symbol: @image-url("../../app/ui/symbole/symbol.svg"); geklickt => { root.symbole-oeffnen(); } }
                 Werkzeug { text: "Bild/PDF"; symbol: @image-url("../../app/ui/symbole/bild.svg"); geklickt => { root.datei-waehlen("bild"); } }
             }
         }
@@ -2708,6 +2764,101 @@ export component Handyfenster inherits Window {
             text: "Abbrechen";
             geklickt => { root.serie-abbrechen(); }
             Symbol { source: @image-url("../../app/ui/symbole/abbrechen.svg"); }
+        }
+    }
+
+    // ---------------- Blatt: Symbole ----------------
+    if root.blatt == 8: Blatt {
+        titel: "Symbol einfügen";
+        unten: max(root.rand-unten, root.tastatur);
+        hoehe-max: root.height - max(root.rand-unten, root.tastatur) - root.rand-oben - 24px;
+        schliessen => { root.blatt-schliessen(); }
+        LineEdit {
+            height: 48px;
+            font-size: 16px;
+            placeholder-text: "Suchen, z. B. Pfeil, Allergen, Kaffee";
+            text <=> root.symbol-suche;
+            edited(t) => { root.symbol-suchen(t); }
+            accepted(t) => { root.symbol-suchen(t); }
+        }
+        Flickable {
+            height: 38px;
+            content-width: bereiche.preferred-width;
+            interactive: self.content-width > self.width;
+            bereiche := HorizontalLayout {
+                spacing: 8px;
+                Chip {
+                    text: "Alle";
+                    gewaehlt: root.symbol-bereich < 0;
+                    geklickt => { root.symbol-bereich-setzen(-1); }
+                }
+                for b[i] in root.symbol-bereiche: Chip {
+                    text: b;
+                    gewaehlt: root.symbol-bereich == i;
+                    geklickt => { root.symbol-bereich-setzen(i); }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            Text {
+                text: root.symbol-info;
+                color: Farben.text2;
+                font-size: 13px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                wrap: word-wrap;
+            }
+            Haken {
+                an: root.symbol-umriss;
+                geklickt => { root.symbol-umriss-schalten(); }
+            }
+            Text {
+                text: "Umriss";
+                color: Farben.text;
+                font-size: 14px;
+                vertical-alignment: center;
+                TouchArea { clicked => { root.symbol-umriss-schalten(); } }
+            }
+        }
+        // Raster: so viele Spalten, wie Kacheln von etwa 80 px passen; weiß wie das Etikett
+        raster := Rectangle {
+            property <int> spalten: max(3, Math.floor((self.width + 8px) / 88px));
+            property <length> kachel: (self.width - (self.spalten - 1) * 8px) / self.spalten;
+            height: Math.ceil(root.symbole.length / self.spalten) * (self.kachel + 8px);
+            for s[i] in root.symbole: Rectangle {
+                x: Math.mod(i, raster.spalten) * (raster.kachel + 8px);
+                y: Math.floor(i / raster.spalten) * (raster.kachel + 8px);
+                width: raster.kachel;
+                height: raster.kachel;
+                border-radius: 10px;
+                background: ta-s.pressed ? #cfcfcf : #f2f2f2;
+                Image {
+                    x: (parent.width - self.width) / 2;
+                    y: 8px;
+                    width: parent.width * 0.56;
+                    height: parent.width * 0.56;
+                    source: s.bild;
+                    image-fit: contain;
+                }
+                Text {
+                    x: 4px;
+                    y: parent.height - 21px;
+                    width: parent.width - 8px;
+                    height: 16px;
+                    text: s.name;
+                    color: #3a3a3a;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+                ta-s := TouchArea { clicked => { root.symbol-einfuegen(s.kennung); } }
+            }
+        }
+        if root.symbol-mehr: Schaltflaeche {
+            haupt: false;
+            text: "Weitere anzeigen";
+            geklickt => { root.symbol-mehr-zeigen(); }
         }
     }
 

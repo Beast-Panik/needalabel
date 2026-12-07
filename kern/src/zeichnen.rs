@@ -69,13 +69,15 @@ struct Schriften {
     fett: FontRef<'static>,
 }
 
+/// Eingebaute Schriften (auch für Text in SVG-Grafiken, siehe [`crate::bild`])
+pub(crate) const DEJAVU: &[u8] = include_bytes!("../assets/schriften/DejaVuSans.ttf");
+pub(crate) const DEJAVU_FETT: &[u8] = include_bytes!("../assets/schriften/DejaVuSans-Bold.ttf");
+
 fn schriften() -> &'static Schriften {
     static S: OnceLock<Schriften> = OnceLock::new();
     S.get_or_init(|| Schriften {
-        normal: FontRef::try_from_slice(include_bytes!("../assets/schriften/DejaVuSans.ttf"))
-            .expect("eingebaute Schrift DejaVu Sans"),
-        fett: FontRef::try_from_slice(include_bytes!("../assets/schriften/DejaVuSans-Bold.ttf"))
-            .expect("eingebaute Schrift DejaVu Sans Bold"),
+        normal: FontRef::try_from_slice(DEJAVU).expect("eingebaute Schrift DejaVu Sans"),
+        fett: FontRef::try_from_slice(DEJAVU_FETT).expect("eingebaute Schrift DejaVu Sans Bold"),
     })
 }
 

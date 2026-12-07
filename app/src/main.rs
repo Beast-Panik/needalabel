@@ -5,6 +5,8 @@
 
 slint::include_modules!();
 
+mod symbole;
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -651,7 +653,12 @@ fn bild_quelle(b: &BildObjekt) -> String {
         let seite = if seiten > 1 { format!("Seite {} von {seiten}, ", b.seite + 1) } else { String::new() };
         return format!("Eingebettetes PDF ({seite}{groesse}). Was über das Etikett hinausragt, wird nicht gedruckt.");
     }
-    let eingebettet = bild::aus_daten(&b.daten).map(|g| format!("{} × {} Pixel", g.width(), g.height()));
+    let svg = !b.daten.is_empty() && bild::rohdaten_eingebettet(&b.daten).is_ok_and(|r| bild::ist_svg(&r.bytes));
+    let eingebettet = if svg {
+        Ok("Vektorgrafik, in jeder Größe scharf".to_string())
+    } else {
+        bild::aus_daten(&b.daten).map(|g| format!("{} × {} Pixel", g.width(), g.height()))
+    };
     match (datei, eingebettet) {
         (d, e) if serie::hat_platzhalter(d) => match e {
             Ok(m) => format!("Aus der Tabelle ({d}). Ohne Wert zeigt die Vorschau das eingebettete Bild ({m})."),
@@ -855,9 +862,12 @@ fn versions_abzeichen(version: &str) -> Abzeichen {
 
 /// Lizenzabzeichen: frei (grün), Copyleft (orange), sonstige (grau)
 fn lizenz_abzeichen(lizenz: &str) -> Abzeichen {
-    let farbe = if lizenz.contains("GPL") {
+    let farbe = if lizenz.contains("GPL") || lizenz.contains("BY-SA") {
         SHIELD_ORANGE
-    } else if ["MIT", "Apache", "BSD", "Unlicense", "CDLA-Permissive", "Bitstream"].iter().any(|w| lizenz.contains(w)) {
+    } else if ["MIT", "Apache", "BSD", "Unlicense", "CDLA-Permissive", "Bitstream", "CC0", "Unicode", "gemeinfrei"]
+        .iter()
+        .any(|w| lizenz.contains(w))
+    {
         SHIELD_GRUEN
     } else {
         SHIELD_GRAU
@@ -907,20 +917,47 @@ fn info_setzen(ui: &Hauptfenster) {
         .collect();
     ui.set_info_drucker(ModelRc::new(VecModel::from(drucker)));
 
+    // needalabel selbst: freie Software unter der AGPL (LICENSE), Quellcode auf GitHub
+    let lizenz = vec![
+        info_eintrag(
+            "needalabel",
+            "Freie Software: nutzen, weitergeben und ändern nach der GNU Affero General Public License 3.0 oder neuer. Ohne jede Gewährleistung.",
+            "AGPL-3.0-or-later",
+            "",
+            "https://www.gnu.org/licenses/agpl-3.0.html",
+        ),
+        InfoEintrag {
+            name: "Quellcode".into(),
+            beschreibung: "github.com/Beast-Panik/needalabel · fremder Code und Symbole: THIRD_PARTY_NOTICES.md".into(),
+            abzeichen: ModelRc::default(),
+            url: "https://github.com/Beast-Panik/needalabel".into(),
+        },
+    ];
+    ui.set_info_lizenz(ModelRc::new(VecModel::from(lizenz)));
+
     // übernommener Code und Daten (siehe THIRD_PARTY_NOTICES.md)
     let quellen = vec![
         info_eintrag("niimbluelib", "NIIMBOT-Protokoll und Bluetooth-Dienst des B1", "MIT", "", "https://github.com/MultiMote/niimbluelib"),
         info_eintrag("niimdesk", "QR-Inhaltstypen, Druckablauf beim NIIMBOT", "MIT", "", ""),
         info_eintrag("ptdesk", "P-touch-Protokoll des Brother PT-P300BT", "MIT", "", ""),
         info_eintrag("DejaVu Sans", "Schrift auf den Etiketten", "Bitstream Vera", "", "https://dejavu-fonts.github.io"),
+        info_eintrag("Material Symbols", "Symbole „Allgemein“ (Google)", "Apache-2.0", "", "https://github.com/google/material-design-icons"),
+        info_eintrag("Material Design Icons", "Symbole „Dinge“ (Pictogrammers)", "Apache-2.0", "", "https://pictogrammers.com"),
+        info_eintrag("Health Icons", "Symbole „Medizin“ (Resolve to Save Lives)", "CC0-1.0", "", "https://healthicons.org"),
+        info_eintrag("OpenMoji", "Symbole „Emoji“ – All emojis designed by OpenMoji, the open-source emoji and icon project", "CC BY-SA 4.0", "", "https://openmoji.org"),
+        info_eintrag("Unicode CLDR", "Deutsche Namen der Emoji", "Unicode-3.0", "", "https://cldr.unicode.org"),
+        info_eintrag("Erudus Icons", "Allergen-Symbole", "MIT", "", "https://github.com/Erudus/erudus-icons"),
+        info_eintrag("Wikimedia Commons", "GHS-Gefahrenpiktogramme, AIGA-Piktogramme, WEEE-Zeichen", "gemeinfrei", "", "https://commons.wikimedia.org"),
     ];
     ui.set_info_quellen(ModelRc::new(VecModel::from(quellen)));
 
     let bibliotheken = vec![
-        info_eintrag("Slint", "Oberfläche", "Slint Royalty-free 2.0", env!("NL_V_SLINT"), "https://slint.dev"),
+        info_eintrag("Slint", "Oberfläche", "GPL-3.0-only", env!("NL_V_SLINT"), "https://slint.dev"),
         info_eintrag("btleplug", "Bluetooth LE (NIIMBOT B1)", "MIT/Apache-2.0/BSD-3", env!("NL_V_BTLEPLUG"), "https://github.com/deviceplug/btleplug"),
         info_eintrag("image", "Bilder einlesen", "MIT OR Apache-2.0", env!("NL_V_IMAGE"), "https://github.com/image-rs/image"),
         info_eintrag("hayro", "PDF-Seiten als Bild", "Apache-2.0 OR MIT", env!("NL_V_HAYRO"), "https://github.com/LaurenzV/hayro"),
+        info_eintrag("resvg", "SVG-Grafiken und Symbole zeichnen", "Apache-2.0 OR MIT", env!("NL_V_RESVG"), "https://github.com/linebender/resvg"),
+        info_eintrag("flate2", "Symbolbibliothek entpacken", "MIT OR Apache-2.0", env!("NL_V_FLATE2"), "https://github.com/rust-lang/flate2-rs"),
         info_eintrag("ab_glyph", "Schrift rastern", "Apache-2.0", env!("NL_V_AB_GLYPH"), "https://github.com/alexheretic/ab-glyph"),
         info_eintrag("qrcode", "QR-Codes", "MIT OR Apache-2.0", env!("NL_V_QRCODE"), "https://github.com/kennytm/qrcode-rust"),
         info_eintrag("barcoders", "Strichcodes", "MIT OR Apache-2.0", env!("NL_V_BARCODERS"), "https://github.com/buntine/barcoders"),
@@ -976,6 +1013,8 @@ fn kasten_anlegen(z: &mut Zustand, gezeigt: &Etikett, i: usize, grosszuegig: boo
 enum Geladen {
     Raster { daten: String, b: u32, h: u32, strich: bool },
     Pdf { daten: String, seiten: Vec<(f32, f32)> },
+    /// SVG-Grafik, Größe in ihren eigenen Einheiten
+    Svg { daten: String, b: f32, h: f32, strich: bool },
 }
 
 /// Bilddatei verkleinert einbetten oder PDF unverändert einbetten
@@ -984,6 +1023,14 @@ fn bild_laden(pfad: &Path) -> Result<Geladen, String> {
     if bild::ist_pdf(&bytes) {
         let (daten, seiten) = bild::pdf_einbetten(&bytes)?;
         return Ok(Geladen::Pdf { daten, seiten });
+    }
+    if bild::ist_svg(&bytes) {
+        let (daten, (b, h)) = bild::svg_einbetten(&bytes)?;
+        let strich = bild::rohdaten_eingebettet(&daten)
+            .and_then(|r| bild::graubild(&r, 0, 0, (256.0, 256.0)))
+            .map(|g| bild::strichbild(&g))
+            .unwrap_or(true);
+        return Ok(Geladen::Svg { daten, b, h, strich });
     }
     let (daten, b, h) = bild::einbetten(&bytes)?;
     let strich = bild::aus_daten(&daten).map(|g| bild::strichbild(&g)).unwrap_or(false);
@@ -2319,8 +2366,12 @@ fn bild_dialog(w: slint::Weak<Hauptfenster>, z: Rc<RefCell<Zustand>>, ersetzen: 
         let Some(datei) = rfd::AsyncFileDialog::new()
             .set_title(if ersetzen { "Bild oder PDF ersetzen" } else { "Bild oder PDF einfügen" })
             .set_directory(&ordner)
-            .add_filter("Bilder und PDF", &["png", "jpg", "jpeg", "bmp", "gif", "webp", "pdf", "PNG", "JPG", "JPEG", "PDF"])
+            .add_filter(
+                "Bilder, SVG und PDF",
+                &["png", "jpg", "jpeg", "bmp", "gif", "webp", "svg", "pdf", "PNG", "JPG", "JPEG", "SVG", "PDF"],
+            )
             .add_filter("PDF", &["pdf", "PDF"])
+            .add_filter("SVG-Grafik", &["svg", "SVG"])
             .pick_file()
             .await
         else {
@@ -2334,8 +2385,9 @@ fn bild_dialog(w: slint::Weak<Hauptfenster>, z: Rc<RefCell<Zustand>>, ersetzen: 
             Err(e) => return ui.set_status(format!("Nicht geladen: {e}").into()),
         };
         let name = pfad.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let (daten, pb, ph, strich) = match geladen {
-            Geladen::Raster { daten, b, h, strich } => (daten, b, h, strich),
+        let (daten, pb, ph, strich, groesse) = match geladen {
+            Geladen::Raster { daten, b, h, strich } => (daten, b as f32, h as f32, strich, format!("{b} × {h} Pixel")),
+            Geladen::Svg { daten, b, h, strich } => (daten, b, h, strich, "Vektorgrafik".to_string()),
             Geladen::Pdf { daten, seiten } => return pdf_einsetzen(&ui, &mut z, daten, &seiten, &name, ersetzen),
         };
         let darstellung = if strich { Bilddarstellung::Strich } else { Bilddarstellung::Graustufen };
@@ -2351,7 +2403,7 @@ fn bild_dialog(w: slint::Weak<Hauptfenster>, z: Rc<RefCell<Zustand>>, ersetzen: 
             if let Some(a) = zeichnen::bild_seitenverhaeltnis(b).filter(|_| b.seitenverhaeltnis) {
                 b.hoehe_mm = b.breite_mm / a;
             }
-            ui.set_status(format!("Bild „{name}“ eingesetzt ({pb} × {ph} Pixel, {art})").into());
+            ui.set_status(format!("Bild „{name}“ eingesetzt ({groesse}, {art})").into());
             felder_setzen(&ui, &z);
             liste_setzen(&ui, &z);
             nach_aenderung(&ui, &mut z);
@@ -2360,15 +2412,11 @@ fn bild_dialog(w: slint::Weak<Hauptfenster>, z: Rc<RefCell<Zustand>>, ersetzen: 
             let (ox, oy) = ort.unwrap_or((10.0, 10.0));
             let max_b = (eb - 20.0).clamp(10.0, 40.0);
             let max_h = (eh - 20.0).clamp(10.0, 40.0);
-            let f = (max_b / pb as f32).min(max_h / ph as f32);
+            let f = (max_b / pb).min(max_h / ph);
             let runden = |v: f32| ((v * 2.0).round() / 2.0).max(2.0);
-            let o = Objekt::Bild(BildObjekt {
-                daten,
-                darstellung,
-                ..BildObjekt::neu(ox, oy, runden(pb as f32 * f), runden(ph as f32 * f))
-            });
+            let o = Objekt::Bild(BildObjekt { daten, darstellung, ..BildObjekt::neu(ox, oy, runden(pb * f), runden(ph * f)) });
             hinzufuegen(&ui, &mut z, o);
-            ui.set_status(format!("Bild „{name}“ eingefügt ({pb} × {ph} Pixel, Druck als {art})").into());
+            ui.set_status(format!("Bild „{name}“ eingefügt ({groesse}, Druck als {art})").into());
         }
     });
 }
@@ -2378,6 +2426,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Selbstprüfung: NEEDALABEL_FOTO=bild.ppm [NEEDALABEL_REITER=0..4] [NEEDALABEL_ART=0..3]
     // [NEEDALABEL_FRAGE=1 zeigt die Löschrückfrage] [NEEDALABEL_INFO=1 zeigt den Info-Dialog]
+    // [NEEDALABEL_SYMBOLE=Suche zeigt die Symbolbibliothek]
     // startet ohne gespeicherte Einstellungen, verbindet kein Bluetooth und schreibt nichts.
     let foto = std::env::var("NEEDALABEL_FOTO").ok();
     let mut einstellungen =
@@ -2417,6 +2466,20 @@ fn main() -> Result<(), slint::PlatformError> {
             slint::Timer::single_shot(Duration::from_millis(900), move || {
                 if let Some(ui) = w.upgrade() {
                     ui.invoke_listen_menue_zeigen(zeile);
+                }
+            });
+        }
+        // NEEDALABEL_SYMBOLE=Suche (auch leer) öffnet die Symbolbibliothek, NEEDALABEL_BEREICH=0..4
+        if let Ok(suche) = std::env::var("NEEDALABEL_SYMBOLE") {
+            let w = ui.as_weak();
+            slint::Timer::single_shot(Duration::from_millis(500), move || {
+                if let Some(ui) = w.upgrade() {
+                    if let Some(b) = std::env::var("NEEDALABEL_BEREICH").ok().and_then(|b| b.parse().ok()) {
+                        ui.invoke_symbol_bereich_setzen(b);
+                    }
+                    ui.set_symbol_suche(suche.clone().into());
+                    ui.invoke_symbol_suchen(suche.into());
+                    ui.invoke_symbole_oeffnen();
                 }
             });
         }
@@ -2533,7 +2596,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Some(p) = std::env::var("NEEDALABEL_PDF").ok().filter(|_| foto.is_some()) {
             match bild_laden(Path::new(&p)) {
                 Ok(Geladen::Pdf { daten, seiten }) => pdf_einsetzen(&ui, &mut z, daten, &seiten, &p, false),
-                Ok(Geladen::Raster { .. }) => eprintln!("{p} ist kein PDF"),
+                Ok(Geladen::Raster { .. } | Geladen::Svg { .. }) => eprintln!("{p} ist kein PDF"),
                 Err(e) => eprintln!("{e}"),
             }
         }
@@ -2735,6 +2798,7 @@ fn main() -> Result<(), slint::PlatformError> {
     rueckruf!(on_qr_einfuegen, |ui, z| {
         hinzufuegen(&ui, &mut z, neues_objekt("qr", 10.0, 10.0));
     });
+    symbole::einrichten(&ui, &z, hinzufuegen);
 
     // ---------- Kontextmenü, Tasten, Anfasser ----------
     rueckruf!(on_rechtsklick, |ui, z, x, y| {

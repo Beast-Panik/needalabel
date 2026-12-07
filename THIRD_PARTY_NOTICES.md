@@ -1,5 +1,11 @@
 # Hinweise zu fremdem Code
 
+needalabel selbst ist freie Software unter der GNU Affero General Public License 3.0 oder
+(nach Wahl) einer späteren Fassung (`LICENSE`), © 2026 needanapp.de, ohne jede Gewährleistung.
+Fremder Code und fremde Daten behalten ihre Lizenzen; die vollständigen Texte der Lizenzen, die
+hier nur genannt sind, liegen im Ordner `lizenzen/`. Der Quellcode steht unter
+https://github.com/Beast-Panik/needalabel.
+
 ## niimbluelib
 
 Das NIIMBOT-Protokoll in `kern/src/niimbot.rs` (Rahmen, Befehlsnummern, Kodierung der
@@ -179,3 +185,129 @@ insights.
 
 `kern/assets/schriften/DejaVuSans*.ttf`, Lizenz in `kern/assets/schriften/LIZENZ-DejaVu.txt`
 (Bitstream-Vera-Lizenz, Änderungen von DejaVu gemeinfrei).
+
+## SVG-Grafiken: resvg
+
+Symbole und eingefügte SVG-Grafiken zeichnet `resvg`/`usvg` (Apache-2.0 OR MIT,
+https://github.com/linebender/resvg); Text in SVG-Grafiken erscheint in DejaVu Sans.
+
+## Slint
+
+Die Oberfläche beruht auf Slint (https://slint.dev), das unter GPL-3.0-only, der Slint
+Royalty-free License 2.0 oder der Slint Software License 3.0 steht. needalabel nutzt Slint unter
+der GPL-3.0 (`lizenzen/GPL-3.0.txt`), die sich nach ihrem § 13 mit der AGPL-3.0 verbinden lässt.
+Der Hinweis „Made with Slint“ bleibt in der Info der Apps.
+
+## Symbolbibliothek
+
+`kern/assets/symbole.bin` fasst freie Schwarz-Weiß-Symbole zusammen; gebaut wird sie mit
+`symbole/bauen.py` aus den unten genannten, auf feste Stände gesetzten Quellen. Die Grafiken
+sind dafür in einzeilige SVG-Dateien umgeschrieben und schwarz gefärbt, Namen und Suchwörter
+sind ins Deutsche übertragen (`symbole/woerterbuch.tsv`, `symbole/openmoji-extras.tsv`). Wer die
+Symbole weitergibt, gibt sie unter ihren jeweiligen Lizenzen weiter.
+
+### Kennzeichnung
+
+- **Eigene Zeichnungen** (Versandzeichen, Lebensmittelkontakt, Recyclingcodes, „frei von“-Fassungen
+  der Allergene; `symbole/kennzeichnung/`): Teil von needalabel, AGPL-3.0-or-later. Die
+  Recyclingnummern sind mit DejaVu Sans Bold gesetzt.
+- **Allergen-Symbole** von Erudus (https://github.com/Erudus/erudus-icons):
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2016 Erudus Ltd (http://erudus.com/)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+- **GHS-Gefahrenpiktogramme, AIGA-Piktogramme (DOT/AIGA Symbol Signs) und WEEE-Zeichen** aus
+  Wikimedia Commons (https://commons.wikimedia.org), dort als gemeinfrei gekennzeichnet. Die
+  GHS-Piktogramme sind schwarz statt rot umgefärbt; für Gefahrstoffkennzeichnung nach der
+  CLP-Verordnung ist ein roter Rahmen vorgeschrieben.
+
+### Allgemein: Material Symbols
+
+Material Symbols von Google (https://github.com/google/material-design-icons), über die
+Iconify-Sammlung (https://github.com/iconify/icon-sets), Apache License 2.0
+(`lizenzen/Apache-2.0.txt`).
+
+### Dinge: Material Design Icons
+
+Material Design Icons der Pictogrammers (https://pictogrammers.com,
+https://github.com/Templarian/MaterialDesign), ohne Marken- und Firmenlogos, Apache License 2.0
+(`lizenzen/Apache-2.0.txt`).
+
+### Medizin: Health Icons
+
+Health Icons von Resolve to Save Lives (https://healthicons.org), gemeinfrei nach CC0 1.0
+Universal (`lizenzen/CC0-1.0.txt`).
+
+### Emoji: OpenMoji
+
+All emojis designed by OpenMoji – the open-source emoji and icon project. License: CC BY-SA 4.0
+(https://openmoji.org, Fassung 17.0.0, schwarz-weiße Grafiken; `lizenzen/CC-BY-SA-4.0.txt`).
+Geändert: in einzeilige SVG umgeschrieben, ohne Hautfarben-Varianten und Länderflaggen, von den
+OpenMoji-eigenen Zusatzzeichen nur allgemeine (keine Marken, Logos oder Personen), deutsche Namen
+ergänzt. Die geänderten Grafiken stehen ebenfalls unter CC BY-SA 4.0.
+
+Die deutschen Namen der Emoji stammen aus den Unicode-CLDR-Daten
+(https://github.com/unicode-org/cldr-json):
+
+```
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2015-2024 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+```

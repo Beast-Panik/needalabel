@@ -135,7 +135,12 @@ pub fn bild_quelle(b: &BildObjekt) -> String {
         let seite = if seiten > 1 { format!("Seite {} von {seiten}, ", b.seite + 1) } else { String::new() };
         return format!("Eingebettetes PDF ({seite}{groesse}). Was über das Etikett hinausragt, wird nicht gedruckt.");
     }
-    let eingebettet = bild::aus_daten(&b.daten).map(|g| format!("{} × {} Pixel", g.width(), g.height()));
+    let svg = !b.daten.is_empty() && bild::rohdaten_eingebettet(&b.daten).is_ok_and(|r| bild::ist_svg(&r.bytes));
+    let eingebettet = if svg {
+        Ok("Vektorgrafik, in jeder Größe scharf".to_string())
+    } else {
+        bild::aus_daten(&b.daten).map(|g| format!("{} × {} Pixel", g.width(), g.height()))
+    };
     match (datei, eingebettet) {
         (d, e) if serie::hat_platzhalter(d) => match e {
             Ok(m) => format!("Aus der Tabelle ({d}). Ohne Wert zeigt die Vorschau das eingebettete Bild ({m})."),

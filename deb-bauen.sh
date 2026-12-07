@@ -26,6 +26,8 @@ install -Dm755 target/release/needalabel "$P/usr/bin/needalabel"
 install -Dm644 app/symbol/needalabel.svg "$P/usr/share/icons/hicolor/scalable/apps/needalabel.svg"
 install -Dm644 app/symbol/needalabel.png "$P/usr/share/icons/hicolor/256x256/apps/needalabel.png"
 install -Dm644 THIRD_PARTY_NOTICES.md "$P/usr/share/doc/needalabel/THIRD_PARTY_NOTICES.md"
+install -Dm644 LICENSE "$P/usr/share/doc/needalabel/copyright"
+for l in lizenzen/*.txt; do install -Dm644 "$l" "$P/usr/share/doc/needalabel/$l"; done
 install -Dm644 kern/assets/schriften/LIZENZ-DejaVu.txt "$P/usr/share/doc/needalabel/LIZENZ-DejaVu.txt"
 mkdir -p "$P/usr/share/applications"
 cat > "$P/usr/share/applications/needalabel.desktop" <<EOF

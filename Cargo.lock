@@ -3292,7 +3292,7 @@ dependencies = [
 
 [[package]]
 name = "needalabel-handy"
-version = "0.1.6-alpha"
+version = "0.1.7-alpha"
 dependencies = [
  "cc",
  "jni 0.21.1",
@@ -3313,12 +3313,14 @@ dependencies = [
  "calamine",
  "csv",
  "encoding_rs",
+ "flate2",
  "futures-util",
  "hayro",
  "image",
  "libc",
  "lzokay-native",
  "qrcode",
+ "resvg",
  "rust_xlsxwriter",
  "rxing",
  "serde",

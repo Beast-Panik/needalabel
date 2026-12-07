@@ -3,6 +3,7 @@ name = "needalabel"
 description = "Etiketten gestalten und direkt drucken"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 needalabel-kern = { path = "../kern" }

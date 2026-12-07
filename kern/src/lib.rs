@@ -24,6 +24,7 @@ pub mod qrdaten;
 pub mod raster;
 pub mod rollen;
 pub mod serie;
+pub mod symbole;
 pub mod tabelle;
 pub mod testetikett;
 pub mod transport;
