@@ -171,8 +171,9 @@ pub struct Steuerung {
 
 type Kanaele = Arc<Mutex<HashMap<String, Sender<fern::Eingang>>>>;
 
-/// So lange darf der Aufrufer zum Verbinden über den Fernweg brauchen (Suche, Verbinden, zweiter Versuch)
-const FERN_VERBINDEN: Duration = Duration::from_secs(60);
+/// So lange darf der Aufrufer zum Verbinden über den Fernweg brauchen: Suche und Verbinden über bis zu zwei
+/// Displays (der Adapter wartet je Display bis 45 s auf die Durchreiche und hält sich an 140 s insgesamt)
+const FERN_VERBINDEN: Duration = Duration::from_secs(150);
 
 /// Ergebnis einer Zeile für die Hauptschleife
 #[derive(Debug, PartialEq, Eq)]
