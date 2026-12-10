@@ -1,7 +1,8 @@
 # Kennzeichnungssymbole: Datei <TAB> Name <TAB> weitere Suchwörter <TAB> Gruppe
 # „frei-von:<Datei>“ setzt das Symbol durchgestrichen in einen Kreis.
 # Herkunft: versand-*, lebensmittelkontakt, recycling-* eigene Zeichnungen (zeichnen.py);
-# allergen-* Erudus Icons (MIT); ghs-*, aiga-*, weee Wikimedia Commons (gemeinfrei).
+# allergen-* Erudus Icons (MIT); ghs-*, aiga-*, weee Wikimedia Commons (gemeinfrei; GHS schwarz statt rot,
+# aiga-toilets-women = linke Figur aus „Toilets unisex.svg“).
 versand-zerbrechlich.svg	Zerbrechlich	Vorsicht Glas Bruch fragile handle with care Versand	Versand
 versand-oben.svg	Oben	diese Seite nach oben aufrecht Pfeile this way up Versand	Versand
 versand-naesse.svg	Vor Nässe schützen	trocken lagern Regen Schirm keep dry Versand	Versand
@@ -92,7 +93,7 @@ recycling-81.svg	81 PAP/PE	Recyclingcode Verbund Papier Kunststoff	Recycling
 recycling-84.svg	84 C/PAP	Recyclingcode Verbund Getränkekarton Tetrapak	Recycling
 weee.svg	Nicht in den Hausmüll	Elektroschrott Elektrogerät durchgestrichene Mülltonne WEEE Batterie entsorgen	Recycling
 aiga-information.svg	Information	Auskunft i Info	Piktogramme
-aiga-exit.svg	Ausgang	Exit Notausgang	Piktogramme
+aiga-exit.svg	Ausgang	Exit Tür hinaus	Piktogramme
 aiga-firstaid.svg	Erste Hilfe	Kreuz Sanitäter	Piktogramme
 aiga-fire-extinguisher.svg	Feuerlöscher	Brandschutz Löscher	Piktogramme
 aiga-toilets.svg	Toiletten	WC Toilette Damen Herren	Piktogramme

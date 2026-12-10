@@ -3,7 +3,7 @@ name = "needalabel-handy"
 description = "needalabel fürs Handy (Android), zum Prüfen auch auf dem Rechner"
 # eigene Version: die Handy-Fassung erscheint unabhängig von der Desktop-Fassung;
 # bis auf Weiteres immer eine alpha-Fassung (der versionCode lässt den Zusatz weg)
-version = "0.1.7-alpha"
+version = "0.1.8-alpha"
 edition.workspace = true
 license.workspace = true
 
