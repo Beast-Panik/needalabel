@@ -1,0 +1,22 @@
+[package]
+name = "needalabel-dienst"
+description = "needalabel ohne Oberfläche: steuert die Drucker über JSON-Zeilen auf stdin/stdout (für den ioBroker-Adapter)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+needalabel-kern = { path = "../kern" }
+serde_json = "1"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# libdbus aus den Quellen mitbauen und fest einbinden, statt die des Systems zu nehmen (für die Programme
+# des ioBroker-Adapters): Sie laufen dann auch ohne libdbus, und der Bau für arm64 und arm braucht nur
+# die Cross-Compiler, weder libdbus-1-dev der Zielarchitektur noch Multiarch.
+[target.'cfg(target_os = "linux")'.dependencies]
+libdbus-sys = { version = "0.2", optional = true }
+
+[features]
+dbus-eingebaut = ["dep:libdbus-sys", "libdbus-sys/vendored"]

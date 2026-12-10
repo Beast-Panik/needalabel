@@ -146,6 +146,9 @@ pub fn umriss_ungedreht(objekt: &Objekt) -> (f32, f32, f32, f32) {
 /// Rohdaten eines Bild-Objekts: Datei (ohne offenen Platzhalter), sonst eingebettetes Bild.
 pub fn bild_rohdaten(b: &BildObjekt) -> Result<bild::Rohdaten, String> {
     let datei = b.datei.trim();
+    if let Some(daten) = bild::data_url_daten(datei) {
+        return bild::rohdaten_eingebettet(daten);
+    }
     if !datei.is_empty() && !datei.contains('{') {
         return bild::rohdaten_datei(datei);
     }

@@ -186,6 +186,8 @@ pub struct ClabelS1 {
 }
 
 const WARTEN: Duration = Duration::from_millis(1500);
+/// So lange darf der Drucker nach einem Auftrag mit der Bestätigung brauchen (er packt aus und druckt schon)
+const BESTAETIGEN: Duration = Duration::from_secs(15);
 
 impl ClabelS1 {
     pub fn neu(v: Box<dyn Verbindung>) -> Self {
@@ -203,8 +205,12 @@ impl ClabelS1 {
 
     /// Befehl senden und die passende Antwort abwarten (Daten der Antwort)
     pub fn fragen(&mut self, gruppe: u8, befehl: u8, daten: &[u8]) -> Result<Vec<u8>, String> {
+        self.fragen_warten(gruppe, befehl, daten, WARTEN)
+    }
+
+    fn fragen_warten(&mut self, gruppe: u8, befehl: u8, daten: &[u8], warten: Duration) -> Result<Vec<u8>, String> {
         self.v.senden(&rahmen(gruppe, befehl, daten)).map_err(|e| format!("Senden an den Drucker: {e}"))?;
-        let ende = Instant::now() + WARTEN;
+        let ende = Instant::now() + warten;
         loop {
             while let Some(a) = self.leser.naechster() {
                 self.merken(&a);
@@ -277,8 +283,8 @@ impl ClabelS1 {
         Ok(i)
     }
 
-    /// TSPL-Auftrag roh senden (in Stücken, `melden(gesendet, gesamt)`) und warten, bis er den
-    /// Rechner verlassen hat. Vorher wird geprüft, ob Deckel zu und Papier drin ist.
+    /// TSPL-Auftrag roh senden (in Stücken, `melden(gesendet, gesamt)`) und warten, bis der Drucker ihn
+    /// ganz hat. Vorher wird geprüft, ob Deckel zu und Papier drin ist.
     pub fn drucken(&mut self, auftrag: &[u8], melden: &mut dyn FnMut(usize, usize)) -> Result<(), String> {
         let s = self.status_abfragen()?;
         if !s.bereit() {
@@ -290,7 +296,21 @@ impl ClabelS1 {
             gesendet += teil.len();
             melden(gesendet, auftrag.len());
         }
-        self.v.ausstehend_abwarten(Duration::from_secs(30)).map_err(|e| format!("Senden an den Drucker: {e}"))
+        self.v.ausstehend_abwarten(Duration::from_secs(30)).map_err(|e| format!("Senden an den Drucker: {e}"))?;
+        // Über Bluetooth LE heißt „gesendet“ nur: beim Funkstapel abgegeben (etwa in der Durchreiche eines
+        // Displays). Der S1 nimmt ohne Antwort an und bremst per Flusskontrolle, solange er auspackt; wer dann
+        // trennt, verliert das Ende samt PRINT (Foto über das Tab5, 10. 12. 2026). Eine Statusabfrage
+        // beantwortet er erst, wenn alles davor bei ihm angekommen ist. Bleibt die Antwort aus, war genug Zeit.
+        match self.fragen_warten(0x01, 0x01, &[], BESTAETIGEN) {
+            Ok(d) => {
+                if let Some(b) = d.first() {
+                    self.status = Some(Status(*b));
+                }
+                Ok(())
+            }
+            Err(e) if e.starts_with("keine Antwort") => Ok(()),
+            Err(e) => Err(e),
+        }
     }
 }
 
@@ -343,6 +363,8 @@ pub(crate) mod tests {
         pub weg: Arc<std::sync::atomic::AtomicBool>,
         pub papierart: Arc<Mutex<u8>>,
         pub abschaltzeit: Arc<Mutex<u8>>,
+        /// Gruppe und Befehl jeder Anfrage im Steuerprotokoll, der Reihe nach
+        pub anfragen: Arc<Mutex<Vec<(u8, u8)>>>,
         aus: Vec<u8>,
         ein: Leser,
     }
@@ -355,6 +377,7 @@ pub(crate) mod tests {
                 weg: Default::default(),
                 papierart: Default::default(),
                 abschaltzeit: Arc::new(Mutex::new(30)),
+                anfragen: Default::default(),
                 aus: Vec::new(),
                 ein: Leser::default(),
             }
@@ -366,6 +389,7 @@ pub(crate) mod tests {
             if daten.starts_with(&[RAHMEN, 0x00]) {
                 self.ein.fuettern(daten);
                 while let Some(a) = self.ein.naechster() {
+                    self.anfragen.lock().unwrap().push((a.gruppe, a.befehl));
                     let antwort: Vec<u8> = match (a.gruppe, a.befehl) {
                         (0x01, 0x01) => vec![*self.zustand.lock().unwrap()],
                         (0x02, 0x01) => b"S1-CORE-99-Jun 26 2026 16:41:00".iter().copied().chain([0; 17]).collect(),
@@ -411,7 +435,7 @@ pub(crate) mod tests {
     #[test]
     fn abfragen_und_drucken() {
         let t = TestS1::neu();
-        let (zustand, tspl) = (t.zustand.clone(), t.tspl.clone());
+        let (zustand, tspl, anfragen) = (t.zustand.clone(), t.tspl.clone(), t.anfragen.clone());
         let mut s = ClabelS1::neu(Box::new(t));
         let i = s.info_abfragen().unwrap();
         assert_eq!(i.firmware.as_deref(), Some("V1.2-20260626"));
@@ -426,9 +450,12 @@ pub(crate) mod tests {
 
         let auftrag = b"SIZE 50 mm,30 mm\r\nPRINT 1,1\r\n";
         let mut zuletzt = 0;
+        anfragen.lock().unwrap().clear();
         s.drucken(auftrag, &mut |g, _| zuletzt = g).unwrap();
         assert_eq!(&tspl.lock().unwrap()[..], auftrag);
         assert_eq!(zuletzt, auftrag.len());
+        // Status vorher (bereit?) und nachher als Empfangsbestätigung: erst dann darf getrennt werden
+        assert_eq!(*anfragen.lock().unwrap(), [(0x01, 0x01), (0x01, 0x01)]);
 
         *zustand.lock().unwrap() = 0x01;
         let e = s.drucken(b"PRINT 1,1\r\n", &mut |_, _| {}).unwrap_err();

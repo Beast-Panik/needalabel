@@ -83,6 +83,17 @@ pub fn rohdaten_eingebettet(daten: &str) -> Result<Rohdaten, String> {
     })
 }
 
+/// Base64-Teil einer Data-URL („data:image/png;base64,…“), wie sie z. B. ein ioBroker-Datenpunkt liefert
+pub fn data_url_daten(wert: &str) -> Option<&str> {
+    let w = wert.trim();
+    let kopf = w.get(..5)?;
+    if !kopf.eq_ignore_ascii_case("data:") {
+        return None;
+    }
+    let (vorne, daten) = w.split_once(',')?;
+    vorne.to_ascii_lowercase().ends_with(";base64").then_some(daten)
+}
+
 /// Datei als Rohdaten; Änderungen an der Datei werden erkannt.
 pub fn rohdaten_datei(pfad: &str) -> Result<Rohdaten, String> {
     let zeit = std::fs::metadata(pfad)

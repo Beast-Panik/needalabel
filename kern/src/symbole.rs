@@ -15,7 +15,24 @@ use std::sync::OnceLock;
 
 use crate::etikett::{BildObjekt, Bilddarstellung};
 
-const DATEI: &[u8] = include_bytes!("../assets/symbole.bin");
+#[cfg(feature = "symbole-eingebaut")]
+const DATEI: Option<&[u8]> = Some(include_bytes!("../assets/symbole.bin"));
+#[cfg(not(feature = "symbole-eingebaut"))]
+const DATEI: Option<&[u8]> = None;
+
+/// Von außen gegebene Bibliothek (Browser-Editor ohne eingebaute)
+static NACHGELADEN: OnceLock<Vec<u8>> = OnceLock::new();
+
+/// Bibliothek (Inhalt von `assets/symbole.bin`) nachreichen, wenn sie nicht eingebaut ist.
+/// Wirkt nur einmal; `false`, wenn schon eine gegeben war.
+pub fn daten_setzen(bytes: Vec<u8>) -> bool {
+    NACHGELADEN.set(bytes).is_ok()
+}
+
+/// Ist die Bibliothek da (eingebaut oder nachgereicht)?
+pub fn verfuegbar() -> bool {
+    DATEI.is_some() || NACHGELADEN.get().is_some()
+}
 
 /// Bereiche in der Reihenfolge der Bibliothek
 pub const BEREICHE: [&str; 5] = ["Kennzeichnung", "Allgemein", "Dinge", "Medizin", "Emoji"];
@@ -95,8 +112,9 @@ pub fn vereinheitlichen(text: &str) -> String {
 }
 
 fn laden() -> Result<Vec<Symbol>, String> {
+    let datei = NACHGELADEN.get().map(Vec::as_slice).or(DATEI).ok_or("Symbolbibliothek nicht geladen")?;
     let mut text = String::new();
-    flate2::read::ZlibDecoder::new(DATEI)
+    flate2::read::ZlibDecoder::new(datei)
         .read_to_string(&mut text)
         .map_err(|e| format!("Symbolbibliothek beschädigt: {e}"))?;
     // einmal geladen bleibt die Bibliothek bis zum Ende im Speicher
@@ -121,6 +139,10 @@ fn laden() -> Result<Vec<Symbol>, String> {
 /// Alle Symbole (beim ersten Aufruf entpackt, gut 13 MB)
 pub fn alle() -> &'static [Symbol] {
     static S: OnceLock<Vec<Symbol>> = OnceLock::new();
+    // noch nicht nachgereicht: nichts merken, sonst bliebe die Liste für immer leer
+    if !verfuegbar() {
+        return &[];
+    }
     S.get_or_init(|| laden().unwrap_or_default())
 }
 
@@ -217,6 +239,9 @@ fn suchen_mit(anfrage: &str, teile: &[&str], bereich: Option<u8>) -> Vec<&'stati
 /// Symbole zur Anfrage (deutsch oder englisch, alle Wörter müssen passen), die besten zuerst;
 /// leere Anfrage: alle des Bereichs in Bibliotheksreihenfolge. `bereich`: nur dieser Bereich.
 pub fn suchen(anfrage: &str, bereich: Option<u8>) -> Vec<&'static Symbol> {
+    if alle().is_empty() {
+        return Vec::new();
+    }
     let anfrage = vereinheitlichen(anfrage);
     let teile: Vec<&str> = anfrage.split(' ').filter(|t| !t.is_empty()).collect();
     if teile.is_empty() {

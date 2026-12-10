@@ -482,7 +482,7 @@ mod tests {
             Some("Q750G0000000000")
         );
         assert_eq!(usb_serie_aus_uri("usb://X/Y?serial=AB&interface=1").as_deref(), Some("AB"));
-        assert_eq!(usb_serie_aus_uri("bjnp://172.22.0.250:8611"), None);
+        assert_eq!(usb_serie_aus_uri("bjnp://192.168.77.250:8611"), None);
     }
 
     #[test]

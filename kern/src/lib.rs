@@ -8,7 +8,7 @@
 
 pub mod anschluss;
 pub mod bearbeiten;
-#[cfg_attr(target_os = "android", path = "ble_android.rs")]
+#[cfg_attr(any(target_os = "android", target_arch = "wasm32"), path = "ble_android.rs")]
 pub mod ble;
 pub mod bild;
 pub mod clabel;
@@ -16,6 +16,7 @@ pub mod codes;
 pub mod dienst;
 pub mod drucker;
 pub mod etikett;
+pub mod fern;
 pub mod niimbot;
 pub mod phomemo;
 pub mod profil;
@@ -118,7 +119,7 @@ pub fn druckauftrag(etikett: &Etikett, profil: &Geraeteprofil, anzahl: u32) -> R
         dichte: profil.dichte,
         tempo: profil.tempo,
         anzahl,
-        lzo: profil.modell.tspl_lzo(),
+        packung: profil.modell.tspl_packung(),
         marke: profil.modell.etikettenarten().contains(&profil::Etikettenart::SchwarzeMarke)
             && profil.etikettenart == profil::Etikettenart::SchwarzeMarke,
     };

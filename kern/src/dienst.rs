@@ -1462,8 +1462,12 @@ mod tests {
         let gesendet = String::from_utf8_lossy(&tspl.lock().unwrap()).into_owned();
         assert!(gesendet.starts_with("\r\nDENSITY 8\r\nREFERENCE 0,0\r\n"), "ohne SPEED: {:?}", &gesendet[..60]);
         assert!(gesendet.contains("SIZE 50 mm,30 mm\r\nGAP 2.00 mm,0.00 mm\r\n"));
-        assert!(gesendet.contains("BITMAP 0,0,50,240,0,"), "roh, 400 × 240 Punkte");
-        assert!(gesendet.ends_with("\r\nPRINT 2,1\r\n"));
+        // gepackt wie die Hersteller-App: 400 × 240 Punkte in drei Streifen zu 80 Zeilen
+        for y in [0, 80, 160] {
+            assert!(gesendet.contains(&format!("BITMAP 0,{y},50,80,3,")), "Streifen ab Zeile {y}");
+        }
+        assert!(gesendet.ends_with("PRINT 2,1\r\n"));
+        assert!(tspl.lock().unwrap().len() < 1000, "gepackt");
 
         // schwarze Marke: der Drucker wird umgestellt, der Auftrag nimmt BLINE
         tspl.lock().unwrap().clear();

@@ -361,7 +361,10 @@ pub fn fuellen(e: &Etikett, werte: &HashMap<String, String>, ordner: Option<&Pat
                     }
                 }
             }
-            if s.bild {
+            if s.bild && crate::bild::data_url_daten(&neu).is_some() {
+                // Bild als Data-URL (z. B. aus einem ioBroker-Datenpunkt): keine Datei, geprüft wird beim Zeichnen
+                neu = neu.trim().to_string();
+            } else if s.bild {
                 let wert = neu.trim().to_string();
                 neu = match ordner.filter(|_| !wert.is_empty() && Path::new(&wert).is_relative()) {
                     Some(ordner) => ordner.join(&wert).to_string_lossy().into_owned(),
@@ -535,6 +538,37 @@ mod tests {
 
     fn werte(paare: &[(&str, &str)]) -> HashMap<String, String> {
         paare.iter().map(|(k, v)| (schluessel(k), v.to_string())).collect()
+    }
+
+    #[test]
+    fn bild_aus_data_url() {
+        use crate::etikett::BildObjekt;
+        use base64::Engine;
+        // 40 × 20 Pixel, schwarz, als PNG in einer Data-URL (so liefern es z. B. ioBroker-Datenpunkte)
+        let roh = image::DynamicImage::ImageLuma8(image::GrayImage::new(40, 20));
+        let mut png = std::io::Cursor::new(Vec::new());
+        roh.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png.get_ref()));
+        assert_eq!(crate::bild::data_url_daten(&url).map(str::len), Some(url.len() - 22));
+        assert_eq!(crate::bild::data_url_daten("DATA:image/jpeg;BASE64,AAAA"), Some("AAAA"));
+        assert_eq!(crate::bild::data_url_daten("data:text/plain,hallo"), None);
+        assert_eq!(crate::bild::data_url_daten("/tmp/bild.png"), None);
+
+        let mut e = Etikett::leer(30.0, 20.0, 3.0);
+        e.objekte.push(Objekt::Bild(BildObjekt { datei: "{Foto}".into(), ..BildObjekt::neu(2.0, 2.0, 20.0, 10.0) }));
+        let g = fuellen(&e, &werte(&[("Foto", &format!("  {url}\n"))]), None);
+        assert!(g.fehler.is_empty(), "{:?}", g.fehler);
+        let Objekt::Bild(b) = &g.etikett.objekte[0] else { panic!() };
+        assert_eq!(b.datei, url);
+        let schwarz = crate::zeichnen::zeichnen(&g.etikett).rastern(crate::raster::Kennlinie::d530_pro());
+        assert!((0..schwarz.hoehe).any(|y| (0..schwarz.breite).any(|x| schwarz.ist_schwarz(x, y))));
+
+        // kaputte Daten: Fehler beim Prüfen, kein Absturz
+        let g = fuellen(&e, &werte(&[("Foto", "data:image/png;base64,kein-bild")]), None);
+        assert!(!g.fehler.is_empty());
+        // leerer Wert bleibt ein Fehler
+        let g = fuellen(&e, &werte(&[("Foto", "")]), None);
+        assert!(!g.fehler.is_empty());
     }
 
     #[test]

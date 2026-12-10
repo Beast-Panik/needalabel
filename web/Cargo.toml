@@ -1,0 +1,15 @@
+[package]
+name = "needalabel-web"
+description = "Druckkern von needalabel als WebAssembly für den Etiketten-Editor in ioBroker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# ohne eingebaute Symbolbibliothek: der Editor lädt sie erst beim Öffnen der Auswahl (symbole_setzen)
+needalabel-kern = { path = "../kern", default-features = false }
+serde_json = "1"

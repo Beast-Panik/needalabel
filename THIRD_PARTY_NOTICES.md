@@ -198,6 +198,15 @@ Royalty-free License 2.0 oder der Slint Software License 3.0 steht. needalabel n
 der GPL-3.0 (`lizenzen/GPL-3.0.txt`), die sich nach ihrem § 13 mit der AGPL-3.0 verbinden lässt.
 Der Hinweis „Made with Slint“ bleibt in der Info der Apps.
 
+## libdbus
+
+Die Dienstprogramme des ioBroker-Adapters (`needalabel-dienst`, gebaut mit dem Merkmal
+`dbus-eingebaut`) enthalten libdbus 1.14.4 (https://gitlab.freedesktop.org/dbus/dbus) aus den
+Quellen, die das Paket `libdbus-sys` mitbringt. dbus steht nach Wahl unter der Academic Free
+License 2.1 oder der GPL-2.0 oder einer späteren Fassung; needalabel nutzt es unter der GPL-3.0
+(`lizenzen/GPL-3.0.txt`), die sich nach ihrem § 13 mit der AGPL-3.0 verbinden lässt. Die Apps
+laden die libdbus des Systems erst beim Start.
+
 ## Symbolbibliothek
 
 `kern/assets/symbole.bin` fasst freie Schwarz-Weiß-Symbole zusammen; gebaut wird sie mit

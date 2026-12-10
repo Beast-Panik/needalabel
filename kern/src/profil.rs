@@ -167,9 +167,18 @@ impl Modell {
         matches!(self, Modell::D530Pro | Modell::S1)
     }
 
-    /// Bilddaten im TSPL-Auftrag LZO-gepackt (`BITMAP … ,4,`, nur Phomemo) statt roh (`,0,`)
+    /// Bilddaten im TSPL-Auftrag LZO-gepackt (`BITMAP … ,4,`, nur Phomemo)
     pub fn tspl_lzo(self) -> bool {
         self == Modell::D530Pro
+    }
+
+    /// Wie das Bild im TSPL-Auftrag steht: LZO beim Phomemo, Deflate beim Clabel S1 (wie die Hersteller-App)
+    pub fn tspl_packung(self) -> crate::tspl::Packung {
+        match self {
+            Modell::D530Pro => crate::tspl::Packung::Lzo,
+            Modell::S1 => crate::tspl::Packung::Deflate,
+            Modell::B1 | Modell::PtP300bt => crate::tspl::Packung::Roh,
+        }
     }
 
     /// Spricht das Modell über Bluetooth Low Energy (GATT) statt über SPP?

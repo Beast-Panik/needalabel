@@ -2923,6 +2923,7 @@ version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "328c4789d42200f1eeec05bd86c9c13c7f091d2ba9a6ea35acdf51f31bc0f043"
 dependencies = [
+ "cc",
  "pkg-config",
 ]
 
@@ -3291,8 +3292,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "needalabel-dienst"
+version = "0.2.0-alpha"
+dependencies = [
+ "base64 0.22.1",
+ "image",
+ "libdbus-sys",
+ "needalabel-kern",
+ "serde_json",
+]
+
+[[package]]
 name = "needalabel-handy"
-version = "0.1.8-alpha"
+version = "0.1.7-alpha"
 dependencies = [
  "cc",
  "jni 0.21.1",
@@ -3329,6 +3341,14 @@ dependencies = [
  "ureq",
  "uuid",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "needalabel-web"
+version = "0.2.0-alpha"
+dependencies = [
+ "needalabel-kern",
+ "serde_json",
 ]
 
 [[package]]

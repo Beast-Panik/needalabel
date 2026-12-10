@@ -8,6 +8,7 @@
 //! merkt sich weitere, sobald jemand ihre Größe angibt.
 
 use std::collections::BTreeMap;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 /// Gemerkte Rollen: Barcode → [Breite quer zum Druckkopf, Länge in Vorschubrichtung] in mm
@@ -44,6 +45,7 @@ pub struct CloudRolle {
 
 /// Maße einer Rolle in der NIIMBOT-Cloud nachschlagen. Gesendet wird nur der Barcode der Rolle.
 /// Blockiert bis zu 10 s; die Oberfläche ruft es in einem eigenen Faden auf.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn aus_cloud(barcode: &str) -> Result<CloudRolle, String> {
     let barcode = barcode.trim();
     if barcode.is_empty() || barcode.len() > 32 || !barcode.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -67,6 +69,12 @@ pub fn aus_cloud(barcode: &str) -> Result<CloudRolle, String> {
     }
     let text = antwort.body_mut().read_to_string().map_err(|e| format!("Antwort der NIIMBOT-Cloud unlesbar ({e})"))?;
     cloud_auswerten(&text)
+}
+
+/// Im Browser (WebAssembly) schlägt der Kern nicht selbst nach; das übernimmt dort der Adapter.
+#[cfg(target_arch = "wasm32")]
+pub fn aus_cloud(_barcode: &str) -> Result<CloudRolle, String> {
+    Err("Nachschlagen in der NIIMBOT-Cloud geht hier nicht".to_string())
 }
 
 /// Antwort der Cloud lesen. `width`/`height` beschreiben die Vorlage so, wie die App sie zeigt;
